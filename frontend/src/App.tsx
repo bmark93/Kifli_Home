@@ -1224,30 +1224,25 @@ export default function App() {
         )}
       </aside>
 
-      {/* MOBIL TOP HEADER */}
-      <header className="lg:hidden sticky top-0 z-30 bg-white/95 dark:bg-[#171C14]/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/5 px-4 py-3 flex items-center justify-between shadow-xs dark:shadow-none">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#7AB116] to-[#56800C] flex items-center justify-center text-lg shadow-md shadow-[#6FA014]/25 ring-2 ring-amber-400/35">
+      {/* MOBIL TOP HEADER — Letisztult, egyetlen soros, levegős elrendezés */}
+      <header className="lg:hidden sticky top-0 z-30 bg-white/95 dark:bg-[#171C14]/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/5 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-xs dark:shadow-none">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={openChangelog}
+            title={`Újdonságok (${APP_VERSION})`}
+            className="relative w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-[#7AB116] to-[#56800C] flex items-center justify-center text-lg shadow-md shadow-[#6FA014]/25 ring-2 ring-amber-400/35"
+          >
             🥐
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h1 className="text-[16px] font-extrabold tracking-tight leading-none text-slate-900 dark:text-white">
-                kifli<span className="text-[#6FA014] dark:text-[#8CC61F]">.otthon</span>
-              </h1>
-              <button
-                type="button"
-                onClick={openChangelog}
-                className="relative inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#6FA014]/15 text-[#47690C] dark:text-[#A3E635] text-[10px] font-extrabold leading-none"
-                title="Újdonságok / Release Notes"
-              >
-                {APP_VERSION}
-                {hasUnreadRelease && (
-                  <span className="ml-1 w-1.5 h-1.5 rounded-full bg-[#6FA014] animate-pulse" />
-                )}
-              </button>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
+            {hasUnreadRelease && (
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white dark:ring-[#171C14]" />
+            )}
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-[16px] font-extrabold tracking-tight leading-none text-slate-900 dark:text-white truncate">
+              kifli<span className="text-[#6FA014] dark:text-[#8CC61F]">.otthon</span>
+            </h1>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium truncate">
               {cart && cart.total_price > 0
                 ? `Kosár: ${formatFt(cart.total_price)}`
                 : "Heti Menü & Bevásárlás"}
@@ -1255,7 +1250,31 @@ export default function App() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab("settings")}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition ${
+              status?.kifli.authenticated
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                : "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300"
+            }`}
+            title="Kifli.hu kapcsolat állapota"
+          >
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                status?.kifli.authenticated ? "bg-emerald-500" : "bg-amber-500 animate-pulse"
+              }`}
+            />
+            <span>
+              {status?.kifli.is_demo_sandbox
+                ? "Demo"
+                : status?.kifli.authenticated
+                ? "Kifli"
+                : "Belépés"}
+            </span>
+          </button>
+
           <button
             onClick={toggleTheme}
             className="p-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-amber-300"
@@ -1263,21 +1282,6 @@ export default function App() {
           >
             {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
-
-          <span
-            onClick={() => setActiveTab("settings")}
-            className={`cursor-pointer text-[11px] font-semibold px-2.5 py-1 rounded-full border ${
-              status?.kifli.authenticated
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
-                : "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300"
-            }`}
-          >
-            {status?.kifli.is_demo_sandbox
-              ? "🎯 Demo"
-              : status?.kifli.authenticated
-              ? "🥐 Kifli OK"
-              : "⚠️ Kifli Login"}
-          </span>
 
           <button
             type="button"
@@ -1291,17 +1295,6 @@ export default function App() {
           >
             <Settings2 className="w-4 h-4" />
           </button>
-
-          {authConfig.auth_required && currentUser && (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="p-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300"
-              title="Kijelentkezés"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          )}
         </div>
       </header>
 
@@ -3317,6 +3310,28 @@ export default function App() {
              ================================================================= */}
           {activeTab === "settings" && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+              {/* 👤 Aktív fiók + Kijelentkezés kártya (mobilon is tiszta, nem a fejlécet zsúfolja) */}
+              {authConfig.auth_required && currentUser && (
+                <div className="lg:col-span-3 rounded-3xl bg-white dark:bg-[#1C2218] border border-slate-200/80 dark:border-white/5 px-5 py-4 flex flex-wrap items-center justify-between gap-3 shadow-sm dark:shadow-none">
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                      {currentUser.display_name}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {currentUser.is_demo ? "🎯 Demo Sandbox fiók" : currentUser.email}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-bold text-xs transition"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Kijelentkezés</span>
+                  </button>
+                </div>
+              )}
+
               {/* 🏠 Családi / Háztartási Fiók Összekapcsolás */}
               <div className="lg:col-span-3 rounded-3xl bg-white dark:bg-[#1C2218] border border-slate-200/80 dark:border-white/5 p-5 sm:p-6 space-y-4 shadow-sm dark:shadow-none">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3647,7 +3662,7 @@ export default function App() {
                         {plannerSettings.household_size} fő
                       </span>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="grid grid-cols-6 gap-1.5">
                       {[1, 2, 3, 4, 5, 6].map((cnt) => {
                         const active = plannerSettings.household_size === cnt;
                         return (
@@ -3655,7 +3670,7 @@ export default function App() {
                             type="button"
                             key={cnt}
                             onClick={() => savePlannerSettings({ household_size: cnt })}
-                            className={`w-9 h-9 rounded-xl text-xs font-bold border transition ${
+                            className={`h-9 rounded-xl text-xs font-bold border transition ${
                               active
                                 ? "bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500 shadow-sm"
                                 : "bg-white dark:bg-[#1C2218] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10"
@@ -3676,7 +3691,7 @@ export default function App() {
                         {plannerSettings.plan_days} nap
                       </span>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="grid grid-cols-7 gap-1">
                       {[1, 2, 3, 4, 5, 6, 7].map((d) => {
                         const active = plannerSettings.plan_days === d;
                         return (
@@ -3684,7 +3699,7 @@ export default function App() {
                             type="button"
                             key={d}
                             onClick={() => savePlannerSettings({ plan_days: d })}
-                            className={`w-9 h-9 rounded-xl text-xs font-bold border transition ${
+                            className={`h-9 rounded-xl text-xs font-bold border transition ${
                               active
                                 ? "bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500 shadow-sm"
                                 : "bg-white dark:bg-[#1C2218] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10"
@@ -3705,9 +3720,9 @@ export default function App() {
                         {plannerSettings.days_per_meal} nap
                       </span>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="grid grid-cols-4 gap-1.5">
                       {[
-                        { v: 1, l: "1 nap (naponta új)" },
+                        { v: 1, l: "1 nap" },
                         { v: 2, l: "2 nap" },
                         { v: 3, l: "3 nap" },
                         { v: 4, l: "4 nap" },
@@ -3718,7 +3733,7 @@ export default function App() {
                             type="button"
                             key={opt.v}
                             onClick={() => savePlannerSettings({ days_per_meal: opt.v })}
-                            className={`px-3 h-9 rounded-xl text-xs font-bold border transition ${
+                            className={`h-9 rounded-xl text-xs font-bold border transition ${
                               active
                                 ? "bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500 shadow-sm"
                                 : "bg-white dark:bg-[#1C2218] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10"
@@ -4088,7 +4103,7 @@ export default function App() {
                       onChange={(e) => {
                         const p = e.target.value;
                         setByokProvider(p);
-                        if (p === "gemini") setByokModel("gemini-3.1-flash-lite");
+                        if (p === "gemini") setByokModel("gemini-2.5-flash");
                         else if (p === "openai") setByokModel("gpt-4.1-mini");
                         else if (p === "anthropic") setByokModel("claude-haiku-4-5-20251001");
                         else setByokModel("qwen2.5:14b");
@@ -4108,30 +4123,42 @@ export default function App() {
                       type="text"
                       value={byokModel}
                       onChange={(e) => setByokModel(e.target.value)}
-                      placeholder="pl. gemini-3.1-flash-lite, gpt-4.1-mini vagy claude-haiku-4-5-20251001"
+                      placeholder="pl. gemini-2.5-flash, gpt-4.1-mini vagy claude-haiku-4-5-20251001"
                       className="w-full bg-slate-100 dark:bg-[#121510] text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-xs border border-slate-200 dark:border-white/10"
                     />
-                    {byokProvider === "anthropic" && (
-                      <div className="flex flex-wrap gap-1 mt-1.5">
-                        {[
-                          { id: "claude-haiku-4-5-20251001", label: "Haiku 4.5 (gyors)" },
-                          { id: "claude-sonnet-4-20250514", label: "Sonnet 4 (okos)" },
-                        ].map((m) => (
-                          <button
-                            type="button"
-                            key={m.id}
-                            onClick={() => setByokModel(m.id)}
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
-                              byokModel === m.id
-                                ? "bg-[#6FA014] text-white border-[#6FA014]"
-                                : "bg-slate-100 dark:bg-[#121510] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10"
-                            }`}
-                          >
-                            {m.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {(byokProvider === "gemini"
+                        ? [
+                            { id: "gemini-2.5-flash", label: "2.5 Flash (ajánlott)" },
+                            { id: "gemini-3-flash-preview", label: "3 Flash" },
+                            { id: "gemini-3.1-flash-lite", label: "3.1 Lite (legolcsóbb)" },
+                          ]
+                        : byokProvider === "openai"
+                        ? [
+                            { id: "gpt-4.1-mini", label: "GPT-4.1 mini (ajánlott)" },
+                            { id: "gpt-4.1-nano", label: "GPT-4.1 nano" },
+                          ]
+                        : byokProvider === "anthropic"
+                        ? [
+                            { id: "claude-haiku-4-5-20251001", label: "Haiku 4.5 (gyors)" },
+                            { id: "claude-sonnet-4-20250514", label: "Sonnet 4 (okos)" },
+                          ]
+                        : []
+                      ).map((m) => (
+                        <button
+                          type="button"
+                          key={m.id}
+                          onClick={() => setByokModel(m.id)}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
+                            byokModel === m.id
+                              ? "bg-[#6FA014] text-white border-[#6FA014]"
+                              : "bg-slate-100 dark:bg-[#121510] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10"
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="md:col-span-2">
