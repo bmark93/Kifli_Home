@@ -219,6 +219,7 @@ export default function App() {
   } | null>(null);
   const [showImportSheet, setShowImportSheet] = useState(false);
   const [importText, setImportText] = useState("");
+  const [generateMenuModalOpen, setGenerateMenuModalOpen] = useState(false);
   const [recTitle, setRecTitle] = useState("");
   const [recCats, setRecCats] = useState<string[]>(["ebed"]);
   const [recServings, setRecServings] = useState(2);
@@ -621,16 +622,44 @@ export default function App() {
   }, [activeTab, chatMessages.length]);
 
   // --- Akciók ---
-  async function handleGenerateMenu() {
+  const existingMealsCount = useMemo(() => {
+    const daysObj = weekly?.plan?.days || {};
+    let cnt = 0;
+    for (const d of Object.values(daysObj)) {
+      if (!d) continue;
+      for (const mc of ["reggeli", "ebed", "vacsora"] as const) {
+        if (d[mc]?.title) cnt += 1;
+      }
+    }
+    return cnt;
+  }, [weekly]);
+
+  function onClickGenerateMenu() {
+    if (existingMealsCount > 0 && !(currentUser?.is_demo && !currentUser.llm.using_own_key)) {
+      setGenerateMenuModalOpen(true);
+      return;
+    }
+    handleGenerateMenu("reset_all");
+  }
+
+  async function handleGenerateMenu(mode: "reset_all" | "fill_empty" = "reset_all") {
+    setGenerateMenuModalOpen(false);
     setBusyAction("generate-menu");
     try {
-      await apiFetch("/api/weekly-plan/generate", { method: "POST" });
+      await apiFetch("/api/weekly-plan/generate", {
+        method: "POST",
+        body: JSON.stringify({ mode }),
+      });
       await loadCore();
       if (currentUser?.is_demo && !currentUser.llm.using_own_key) {
         setActiveTab("chat");
         notify("🎯 Demo módban az élő AI generálás ki van kapcsolva — nézd meg a részleteket a chatben!");
       } else {
-        notify("✨ Elkészült az új heti menüterv!");
+        notify(
+          mode === "fill_empty"
+            ? "✨ Az üres helyek feltöltve a heti menüben!"
+            : "✨ Elkészült a teljesen új heti menüterv!"
+        );
       }
     } catch (e: any) {
       notify(e.message, "err");
@@ -648,17 +677,22 @@ export default function App() {
     }
     setBusyAction("build-cart");
     try {
-      await apiFetch("/api/chat", {
-        method: "POST",
-        body: JSON.stringify({
-          message:
-            "Kérlek keresd meg a Kifli.hu-n az összesített bevásárlólistám tételeit (az Általános PENDING listával együtt, a kiszerelésekre figyelve), tedd be őket a Kifli kosaramba, és írd meg tételesen mit raktál be és mennyi a kosár végösszege!",
-        }),
-      });
+      const res = await apiFetch<{
+        added_count: number;
+        total_items: number;
+        missing_items: string[];
+        summary: string;
+      }>("/api/weekly-plan/build-cart", { method: "POST" });
       await loadCore();
       await refreshCart();
       setActiveTab("cart");
-      notify("🥐 A tételek bekerültek az élő Kifli.hu kosaradba!");
+      if (res.missing_items && res.missing_items.length > 0) {
+        notify(
+          `🥐 ${res.added_count}/${res.total_items} tétel a kosárban! (${res.missing_items.length} tétel nem volt készleten — részletek a Séf AI fülön)`
+        );
+      } else {
+        notify(`🥐 Mind a(z) ${res.added_count} tétel bekerült az élő Kifli.hu kosaradba!`);
+      }
     } catch (e: any) {
       notify(e.message, "err");
     } finally {
@@ -1240,7 +1274,7 @@ export default function App() {
 
                     <button
                       disabled={busyAction !== ""}
-                      onClick={handleGenerateMenu}
+                      onClick={onClickGenerateMenu}
                       className="flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-[0.98] text-xs sm:text-sm font-semibold text-white border border-white/20 transition disabled:opacity-50"
                     >
                       <RefreshCw
@@ -4316,6 +4350,70 @@ export default function App() {
               {editingRecipeId !== null ? "Módosítások mentése" : "Recept mentése"}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* MODAL: AI ÚJ HETI MENÜ — TELJES ÚJRATERVEZÉS VAGY ÜRES HELYEK FELTÖLTÉSE */}
+      {generateMenuModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#1C2218] border border-slate-200 dark:border-white/10 p-5 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-[#6FA014]/15 text-[#47690C] dark:text-[#A3E635] flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
+                    Új heti menü tervezése
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Már {existingMealsCount} kiválasztott étkezés szerepel a héten
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGenerateMenuModalOpen(false)}
+                className="p-1.5 rounded-full bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Szeretnéd tiszta lappal, teljesen újraterveztetni a teljes hetet, vagy maradjanak meg a már kiválasztott ételeid és csak a még üres napokat töltse ki az AI?
+            </p>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => handleGenerateMenu("reset_all")}
+                className="w-full text-left p-4 rounded-2xl bg-[#6FA014] hover:bg-[#5C870E] text-white shadow-md shadow-[#6FA014]/20 transition"
+              >
+                <div className="font-extrabold text-sm flex items-center gap-2">
+                  <RefreshCw className="w-4 h-4 shrink-0" />
+                  <span>Teljes újratervezés (tiszta lappal)</span>
+                </div>
+                <p className="text-[11px] text-white/85 mt-1 leading-snug">
+                  Kiüríti a jelenlegi heti menüt, és minden napra friss, kiegyensúlyozott ételeket állít össze.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleGenerateMenu("fill_empty")}
+                className="w-full text-left p-4 rounded-2xl bg-[#F6F6F2] dark:bg-[#121510] hover:border-[#6FA014] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white transition"
+              >
+                <div className="font-extrabold text-sm flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#6FA014] dark:text-[#A3E635] shrink-0" />
+                  <span>Csak az üres helyek feltöltése</span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                  Megtartja a már betervezett ételeidet, és kizárólag a még üres étkezéseket egészíti ki.
+                </p>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

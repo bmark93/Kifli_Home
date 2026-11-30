@@ -1021,4 +1021,72 @@ def test_smart_weekly_aggregation_bread_multiday_soup_and_unit_merge(tmp_path: P
     assert by_name4["kelkáposzta"]["quantity"] == 500.0
 
 
+def test_fast_hybrid_cart_builder_full_coverage_and_anti_loop(tmp_path: Path) -> None:
+    import asyncio
+    import json
+
+    settings = _make_settings(tmp_path)
+    app = create_app(custom_settings=settings, enable_background=False)
+    db: Database = app.state.db
+    agent = app.state.agent
+
+    # 1 recept 2 hozzávalóval + 1 általános háztartási tétel
+    rec = db.create_or_update_recipe(
+        title="Gyors Csirkés Tészta",
+        categories=["ebed"],
+        servings=2,
+        ingredients=[
+            {"name": "csirkemell", "quantity": 500, "unit": "g"},
+            {"name": "penne tészta", "quantity": 500, "unit": "g"},
+        ],
+    )
+    db.update_weekly_meal_slot("hetfo", "ebed", rec["title"], recipe_id=rec["id"])
+    gi = db.add_general_item("papírzsebkendő", 2, "csomag", brand_hint="Zewa")
+
+    added_calls: list[dict] = []
+
+    class FakeKifli:
+        async def get_status(self) -> dict:
+            return {"authenticated": True}
+
+        async def call_tool_untruncated(self, name: str, args: dict) -> str:
+            if name == "batch_search_products":
+                results = []
+                for idx, q in enumerate(args.get("queries") or []):
+                    kw = q["keyword"]
+                    results.append(
+                        {
+                            "products": [
+                                {
+                                    "productId": 1000 + idx,
+                                    "productName": f"Kifli {kw}",
+                                    "brand": "Kitchin",
+                                    "textualAmount": "500 g",
+                                    "price": 999,
+                                    "inStock": True,
+                                }
+                            ]
+                        }
+                    )
+                return json.dumps({"results": results})
+            if name == "add_items_to_cart":
+                added_calls.append(args)
+                return json.dumps({"ok": True})
+            return "{}"
+
+    # Direkt hibás/hiányzó API kulccsal futtatjuk, hogy a Python fallback is 100%-os lefedettséget biztosítson!
+    res = asyncio.run(agent.build_kifli_cart_fast(user_id=1, kifli_client=FakeKifli()))
+    assert res["total_items"] == 3
+    assert res["added_count"] == 3
+    assert res["missing_items"] == []
+    assert len(added_calls) == 1
+    assert len(added_calls[0]["items"]) == 3
+
+    # Anti-loop ellenőrzés: a papírzsebkendő IN_CART státuszba került!
+    items_after = db.list_general_items(include_ordered=False)
+    zsepi_after = next(i for i in items_after if i["id"] == gi["id"])
+    assert zsepi_after["status"] == "IN_CART"
+
+
+
 
