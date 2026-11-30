@@ -20,6 +20,203 @@ DAYS_HU = [
 ]
 
 MEAL_TYPES = ("reggeli", "ebed", "vacsora")
+PAIRING_MODES = ("none", "bread", "side")
+
+# ---------------------------------------------------------------------------
+# 🥐🍚 Beépített Kísérők (Reggeli pékáruk & Ebéd/Vacsora köretek) — 1 fő / étkezés mennyiségek!
+# ---------------------------------------------------------------------------
+BUILTIN_PAIRINGS: list[dict[str, Any]] = [
+    # --- PÉKÁRU / REGGELI ALAPOK (kind="bread") ---
+    {
+        "key": "vadkovaszos_kenyer",
+        "kind": "bread",
+        "title": "Vadkovászos kenyér",
+        "emoji": "🍞",
+        "kcal_per_serving": 230,
+        "protein_g": 7.5,
+        "carbs_g": 45.0,
+        "fat_g": 1.5,
+        "ingredients": [
+            {"name": "vadkovászos kenyér", "quantity": 95, "unit": "g", "is_staple": False},
+        ],
+    },
+    {
+        "key": "puffasztott_rizs",
+        "kind": "bread",
+        "title": "Puffasztott rizs",
+        "emoji": "🍘",
+        "kcal_per_serving": 115,
+        "protein_g": 2.4,
+        "carbs_g": 24.0,
+        "fat_g": 0.8,
+        "ingredients": [
+            {"name": "puffasztott rizs", "quantity": 30, "unit": "g", "is_staple": False},
+        ],
+    },
+    {
+        "key": "tk_tortilla",
+        "kind": "bread",
+        "title": "Teljes kiőrlésű tortilla",
+        "emoji": "🫓",
+        "kcal_per_serving": 185,
+        "protein_g": 5.5,
+        "carbs_g": 31.0,
+        "fat_g": 4.0,
+        "ingredients": [
+            {"name": "teljes kiőrlésű tortilla", "quantity": 1, "unit": "db", "is_staple": False},
+        ],
+    },
+    {
+        "key": "csaszarkifli_zsemle",
+        "kind": "bread",
+        "title": "Friss kifli / zsemle",
+        "emoji": "🥐",
+        "kcal_per_serving": 260,
+        "protein_g": 8.0,
+        "carbs_g": 50.0,
+        "fat_g": 3.0,
+        "ingredients": [
+            {"name": "vizes zsemle", "quantity": 2, "unit": "db", "is_staple": False},
+        ],
+    },
+    {
+        "key": "teljes_kiorlesu_toast",
+        "kind": "bread",
+        "title": "Teljes kiőrlésű pirítós",
+        "emoji": "🥪",
+        "kcal_per_serving": 195,
+        "protein_g": 7.5,
+        "carbs_g": 34.0,
+        "fat_g": 3.0,
+        "ingredients": [
+            {"name": "teljes kiőrlésű toast kenyér", "quantity": 80, "unit": "g", "is_staple": False},
+        ],
+    },
+    {
+        "key": "friss_zoldseg_lowcarb",
+        "kind": "bread",
+        "title": "Friss zöldségek (kenyér nélkül)",
+        "emoji": "🥒",
+        "kcal_per_serving": 45,
+        "protein_g": 1.8,
+        "carbs_g": 8.0,
+        "fat_g": 0.4,
+        "ingredients": [
+            {"name": "koktélparadicsom", "quantity": 80, "unit": "g", "is_staple": False},
+            {"name": "kígyóuborka", "quantity": 80, "unit": "g", "is_staple": False},
+        ],
+    },
+    # --- EBÉD / VACSORA KÖRETEK (kind="side") ---
+    {
+        "key": "krumplipure",
+        "kind": "side",
+        "title": "Krumplipüré",
+        "emoji": "🥔",
+        "kcal_per_serving": 255,
+        "protein_g": 5.0,
+        "carbs_g": 38.0,
+        "fat_g": 9.0,
+        "ingredients": [
+            {"name": "burgonya", "quantity": 250, "unit": "g", "is_staple": False},
+            {"name": "tej 2,8%", "quantity": 50, "unit": "ml", "is_staple": False},
+            {"name": "vaj", "quantity": 12, "unit": "g", "is_staple": False},
+        ],
+    },
+    {
+        "key": "jazmin_rizs",
+        "kind": "side",
+        "title": "Párolt jázmin rizs",
+        "emoji": "🍚",
+        "kcal_per_serving": 275,
+        "protein_g": 5.5,
+        "carbs_g": 61.0,
+        "fat_g": 0.6,
+        "ingredients": [
+            {"name": "jázmin rizs", "quantity": 80, "unit": "g", "is_staple": False},
+        ],
+    },
+    {
+        "key": "bulgur",
+        "kind": "side",
+        "title": "Bulgur",
+        "emoji": "🌾",
+        "kcal_per_serving": 255,
+        "protein_g": 9.0,
+        "carbs_g": 52.0,
+        "fat_g": 1.0,
+        "ingredients": [
+            {"name": "bulgur", "quantity": 75, "unit": "g", "is_staple": False},
+        ],
+    },
+    {
+        "key": "tepsis_burgonya",
+        "kind": "side",
+        "title": "Tepsis sült burgonya",
+        "emoji": "🍟",
+        "kcal_per_serving": 240,
+        "protein_g": 4.5,
+        "carbs_g": 42.0,
+        "fat_g": 6.0,
+        "ingredients": [
+            {"name": "burgonya", "quantity": 250, "unit": "g", "is_staple": False},
+            {"name": "olívaolaj", "quantity": 6, "unit": "ml", "is_staple": True},
+        ],
+    },
+    {
+        "key": "edesburgonya",
+        "kind": "side",
+        "title": "Sült édesburgonya",
+        "emoji": "🍠",
+        "kcal_per_serving": 225,
+        "protein_g": 3.5,
+        "carbs_g": 41.0,
+        "fat_g": 5.0,
+        "ingredients": [
+            {"name": "édesburgonya", "quantity": 220, "unit": "g", "is_staple": False},
+        ],
+    },
+    {
+        "key": "friss_nokedli",
+        "kind": "side",
+        "title": "Friss nokedli",
+        "emoji": "🥟",
+        "kcal_per_serving": 290,
+        "protein_g": 9.5,
+        "carbs_g": 55.0,
+        "fat_g": 3.0,
+        "ingredients": [
+            {"name": "friss nokedli", "quantity": 180, "unit": "g", "is_staple": False},
+        ],
+    },
+    {
+        "key": "kevert_salata",
+        "kind": "side",
+        "title": "Friss kevert saláta",
+        "emoji": "🥗",
+        "kcal_per_serving": 95,
+        "protein_g": 2.2,
+        "carbs_g": 8.0,
+        "fat_g": 6.0,
+        "ingredients": [
+            {"name": "salátakeverék", "quantity": 75, "unit": "g", "is_staple": False},
+            {"name": "koktélparadicsom", "quantity": 60, "unit": "g", "is_staple": False},
+        ],
+    },
+    {
+        "key": "parolt_zoldseg",
+        "kind": "side",
+        "title": "Párolt zöldségköret",
+        "emoji": "🥦",
+        "kcal_per_serving": 105,
+        "protein_g": 5.0,
+        "carbs_g": 14.0,
+        "fat_g": 3.0,
+        "ingredients": [
+            {"name": "brokkoli", "quantity": 150, "unit": "g", "is_staple": False},
+            {"name": "sárgarépa", "quantity": 80, "unit": "g", "is_staple": False},
+        ],
+    },
+]
 
 DEFAULT_STAPLES = [
     "só",
@@ -200,7 +397,24 @@ class Database:
                     fat_g REAL NOT NULL DEFAULT 0,
                     is_public INTEGER NOT NULL DEFAULT 0,
                     copied_count INTEGER NOT NULL DEFAULT 0,
+                    pairing_mode TEXT NOT NULL DEFAULT 'none',
+                    default_pairing_key TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                );
+
+                CREATE TABLE IF NOT EXISTS custom_pairings (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL DEFAULT 1,
+                    key TEXT NOT NULL,
+                    kind TEXT NOT NULL DEFAULT 'side',
+                    title TEXT NOT NULL,
+                    emoji TEXT NOT NULL DEFAULT '🍽️',
+                    kcal_per_serving INTEGER NOT NULL DEFAULT 0,
+                    protein_g REAL NOT NULL DEFAULT 0,
+                    carbs_g REAL NOT NULL DEFAULT 0,
+                    fat_g REAL NOT NULL DEFAULT 0,
+                    ingredients_json TEXT NOT NULL DEFAULT '[]',
+                    UNIQUE(user_id, key)
                 );
 
                 CREATE TABLE IF NOT EXISTS recipe_ingredients (
@@ -339,6 +553,10 @@ class Database:
             conn.execute("ALTER TABLE recipes ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0")
         if "copied_count" not in recipe_cols:
             conn.execute("ALTER TABLE recipes ADD COLUMN copied_count INTEGER NOT NULL DEFAULT 0")
+        if "pairing_mode" not in recipe_cols:
+            conn.execute("ALTER TABLE recipes ADD COLUMN pairing_mode TEXT NOT NULL DEFAULT 'none'")
+        if "default_pairing_key" not in recipe_cols:
+            conn.execute("ALTER TABLE recipes ADD COLUMN default_pairing_key TEXT NOT NULL DEFAULT ''")
         if "user_id" not in recipe_cols:
             conn.execute("ALTER TABLE recipes ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1")
 
@@ -949,6 +1167,8 @@ class Database:
                         "fat_g": round(max(0.0, float(row["fat_g"] or 0)), 1),
                         "is_public": bool(row["is_public"]),
                         "copied_count": int(row["copied_count"] or 0),
+                        "pairing_mode": (row["pairing_mode"] or "none") if ("pairing_mode" in row.keys()) else "none",
+                        "default_pairing_key": (row["default_pairing_key"] or "") if ("default_pairing_key" in row.keys()) else "",
                         "ingredients": [
                             {
                                 "id": i["id"],
@@ -980,6 +1200,8 @@ class Database:
         carbs_g: float | None = None,
         fat_g: float | None = None,
         is_public: bool | None = None,
+        pairing_mode: str | None = None,
+        default_pairing_key: str | None = None,
         user_id: int = 1,
     ) -> dict[str, Any]:
         valid_cats = [c for c in categories if c in MEAL_TYPES] or ["ebed"]
@@ -988,7 +1210,7 @@ class Database:
         with self.connect() as conn:
             if recipe_id is not None:
                 prev = conn.execute(
-                    "SELECT image_url, kcal_per_serving, protein_g, carbs_g, fat_g, is_public FROM recipes WHERE id = ? AND user_id = ?",
+                    "SELECT image_url, kcal_per_serving, protein_g, carbs_g, fat_g, is_public, pairing_mode, default_pairing_key FROM recipes WHERE id = ? AND user_id = ?",
                     (recipe_id, int(user_id)),
                 ).fetchone()
                 if not prev:
@@ -1019,12 +1241,25 @@ class Database:
                     if is_public is None
                     else (1 if is_public else 0)
                 )
+                final_pmode = (
+                    (prev["pairing_mode"] or "none")
+                    if pairing_mode is None
+                    else (pairing_mode if pairing_mode in PAIRING_MODES else "none")
+                )
+                final_pkey = (
+                    (prev["default_pairing_key"] or "")
+                    if default_pairing_key is None
+                    else default_pairing_key.strip()
+                )
+                if final_pmode == "none":
+                    final_pkey = ""
 
                 conn.execute(
                     """
                     UPDATE recipes
                     SET title = ?, categories_json = ?, servings = ?, instructions = ?, source_url = ?,
-                        image_url = ?, healthy_score = ?, kcal_per_serving = ?, protein_g = ?, carbs_g = ?, fat_g = ?, is_public = ?
+                        image_url = ?, healthy_score = ?, kcal_per_serving = ?, protein_g = ?, carbs_g = ?, fat_g = ?, is_public = ?,
+                        pairing_mode = ?, default_pairing_key = ?
                     WHERE id = ? AND user_id = ?
                     """,
                     (
@@ -1040,6 +1275,8 @@ class Database:
                         final_carbs,
                         final_fat,
                         final_public,
+                        final_pmode,
+                        final_pkey,
                         recipe_id,
                         int(user_id),
                     ),
@@ -1047,10 +1284,12 @@ class Database:
                 conn.execute("DELETE FROM recipe_ingredients WHERE recipe_id = ?", (recipe_id,))
                 rid = recipe_id
             else:
+                new_pmode = pairing_mode if pairing_mode in PAIRING_MODES else "none"
+                new_pkey = (default_pairing_key or "").strip() if new_pmode != "none" else ""
                 cur = conn.execute(
                     """
-                    INSERT INTO recipes (user_id, title, categories_json, servings, instructions, source_url, image_url, healthy_score, kcal_per_serving, protein_g, carbs_g, fat_g, is_public)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO recipes (user_id, title, categories_json, servings, instructions, source_url, image_url, healthy_score, kcal_per_serving, protein_g, carbs_g, fat_g, is_public, pairing_mode, default_pairing_key)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         int(user_id),
@@ -1066,6 +1305,8 @@ class Database:
                         round(max(0.0, float(carbs_g or 0)), 1),
                         round(max(0.0, float(fat_g or 0)), 1),
                         1 if is_public else 0,
+                        new_pmode,
+                        new_pkey,
                     ),
                 )
                 rid = int(cur.lastrowid)
@@ -1216,6 +1457,8 @@ class Database:
                         "fat_g": round(max(0.0, float(row["fat_g"] or 0)), 1),
                         "is_public": True,
                         "copied_count": int(row["copied_count"] or 0),
+                        "pairing_mode": (row["pairing_mode"] or "none") if ("pairing_mode" in row.keys()) else "none",
+                        "default_pairing_key": (row["default_pairing_key"] or "") if ("default_pairing_key" in row.keys()) else "",
                         "author_name": row["author_name"] or "Közösségi tag",
                         "is_mine": int(row["user_id"]) == int(current_user_id),
                         "ingredients": ing_list,
@@ -1257,9 +1500,120 @@ class Database:
             carbs_g=float(source_data["carbs_g"] or 0),
             fat_g=float(source_data["fat_g"] or 0),
             is_public=False,
+            pairing_mode=source_data.get("pairing_mode") or "none",
+            default_pairing_key=source_data.get("default_pairing_key") or "",
             ingredients=ing_dicts,
             user_id=int(target_user_id),
         )
+
+    # -------------------------------------------------------------------------
+    # 🥐🍚 Cserélhető Kísérők (Köretek & Pékáruk) tár
+    # -------------------------------------------------------------------------
+    def list_pairings(
+        self, kind: str | None = None, user_id: int = 1
+    ) -> list[dict[str, Any]]:
+        clean_kind = (kind or "").strip().lower()
+        items: list[dict[str, Any]] = [
+            {**p, "is_custom": False}
+            for p in BUILTIN_PAIRINGS
+            if not clean_kind or p["kind"] == clean_kind
+        ]
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM custom_pairings WHERE user_id = ? ORDER BY id ASC",
+                (int(user_id),),
+            ).fetchall()
+            for r in rows:
+                if clean_kind and r["kind"] != clean_kind:
+                    continue
+                items.append(
+                    {
+                        "id": int(r["id"]),
+                        "key": r["key"],
+                        "kind": r["kind"],
+                        "title": r["title"],
+                        "emoji": r["emoji"] or ("🥐" if r["kind"] == "bread" else "🍚"),
+                        "kcal_per_serving": int(r["kcal_per_serving"] or 0),
+                        "protein_g": round(float(r["protein_g"] or 0), 1),
+                        "carbs_g": round(float(r["carbs_g"] or 0), 1),
+                        "fat_g": round(float(r["fat_g"] or 0), 1),
+                        "ingredients": json.loads(r["ingredients_json"] or "[]"),
+                        "is_custom": True,
+                    }
+                )
+        return items
+
+    def get_pairings_by_key(self, user_id: int = 1) -> dict[str, dict[str, Any]]:
+        return {p["key"]: p for p in self.list_pairings(user_id=user_id)}
+
+    def create_custom_pairing(
+        self,
+        title: str,
+        kind: str,
+        ingredients: list[dict[str, Any]],
+        emoji: str = "",
+        kcal_per_serving: int = 0,
+        protein_g: float = 0.0,
+        carbs_g: float = 0.0,
+        fat_g: float = 0.0,
+        user_id: int = 1,
+    ) -> dict[str, Any]:
+        clean_title = title.strip()
+        if not clean_title:
+            raise ValueError("Adj meg nevet az egyéni köretnek / pékárunak!")
+        clean_kind = "bread" if kind.strip().lower() == "bread" else "side"
+        slug_base = normalize_key(clean_title).replace(" ", "_") or "egyeni"
+        key = f"custom_{slug_base}"
+        clean_ings = [
+            {
+                "name": str(i.get("name", "")).strip(),
+                "quantity": float(i.get("quantity", 1) or 1),
+                "unit": str(i.get("unit", "g") or "g").strip(),
+                "is_staple": bool(i.get("is_staple", False)),
+            }
+            for i in ingredients
+            if str(i.get("name", "")).strip()
+        ]
+        if not clean_ings:
+            clean_ings = [{"name": clean_title.lower(), "quantity": 1, "unit": "db", "is_staple": False}]
+        final_emoji = emoji.strip() or ("🥐" if clean_kind == "bread" else "🍚")
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO custom_pairings (user_id, key, kind, title, emoji, kcal_per_serving, protein_g, carbs_g, fat_g, ingredients_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, key) DO UPDATE SET
+                    kind = excluded.kind,
+                    title = excluded.title,
+                    emoji = excluded.emoji,
+                    kcal_per_serving = excluded.kcal_per_serving,
+                    protein_g = excluded.protein_g,
+                    carbs_g = excluded.carbs_g,
+                    fat_g = excluded.fat_g,
+                    ingredients_json = excluded.ingredients_json
+                """,
+                (
+                    int(user_id),
+                    key,
+                    clean_kind,
+                    clean_title,
+                    final_emoji,
+                    max(0, int(kcal_per_serving or 0)),
+                    round(max(0.0, float(protein_g or 0)), 1),
+                    round(max(0.0, float(carbs_g or 0)), 1),
+                    round(max(0.0, float(fat_g or 0)), 1),
+                    json.dumps(clean_ings, ensure_ascii=False),
+                ),
+            )
+        return self.get_pairings_by_key(user_id=user_id)[key]
+
+    def delete_custom_pairing(self, key: str, user_id: int = 1) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM custom_pairings WHERE user_id = ? AND key = ?",
+                (int(user_id), key.strip()),
+            )
+            return cur.rowcount > 0
 
     def delete_recipe(self, recipe_id: int, user_id: int = 1) -> bool:
         with self.connect() as conn:
@@ -1576,6 +1930,7 @@ class Database:
         recipe_id: int | None = None,
         is_recommendation: bool = False,
         custom_ingredients: list[dict[str, Any]] | None = None,
+        pairing_key: str | None = None,
         week_start: str | None = None,
         user_id: int = 1,
     ) -> dict[str, Any]:
@@ -1590,12 +1945,25 @@ class Database:
         if meal_norm not in MEAL_TYPES:
             raise ValueError(f"Ismeretlen étkezés: {meal_type}. Választható: reggeli, ebed, vacsora")
 
-        days.setdefault(day_norm, {})[meal_norm] = {
+        resolved_pairing = (pairing_key or "").strip() if pairing_key is not None else None
+        if resolved_pairing is None and recipe_id is not None:
+            rec_match = next(
+                (r for r in self.list_recipes(user_id=user_id) if r["id"] == int(recipe_id)),
+                None,
+            )
+            if rec_match and rec_match.get("pairing_mode") in ("bread", "side"):
+                resolved_pairing = rec_match.get("default_pairing_key") or ""
+
+        slot_obj: dict[str, Any] = {
             "title": title.strip(),
             "recipe_id": recipe_id,
             "is_recommendation": bool(is_recommendation),
             "custom_ingredients": custom_ingredients or [],
         }
+        if resolved_pairing:
+            slot_obj["pairing_key"] = resolved_pairing
+
+        days.setdefault(day_norm, {})[meal_norm] = slot_obj
         return self.save_weekly_plan(days=days, week_start=wk, user_id=user_id)
 
     def set_weekly_meal_slots_manual(
@@ -1605,6 +1973,7 @@ class Database:
         recipe_id: int | None = None,
         custom_title: str = "",
         clear: bool = False,
+        pairing_key: str | None = None,
         week_start: str | None = None,
         user_id: int = 1,
     ) -> dict[str, Any]:
@@ -1617,11 +1986,18 @@ class Database:
             raise ValueError(f"Ismeretlen étkezés: {meal_type}")
 
         resolved_title = custom_title.strip()
+        default_rec_pairing = ""
         if recipe_id is not None:
             matches = [r for r in self.list_recipes(user_id=user_id) if r["id"] == int(recipe_id)]
             if not matches:
                 raise ValueError(f"Nem található recept ezzel az ID-val: {recipe_id}")
             resolved_title = matches[0]["title"]
+            if matches[0].get("pairing_mode") in ("bread", "side"):
+                default_rec_pairing = matches[0].get("default_pairing_key") or ""
+
+        resolved_pairing = (
+            pairing_key.strip() if pairing_key is not None else default_rec_pairing
+        )
 
         for dk in day_keys:
             day_norm = strip_accents(dk.lower().strip())
@@ -1633,12 +2009,50 @@ class Database:
             else:
                 if not resolved_title:
                     raise ValueError("Adj meg egy receptet vagy ételnevet!")
-                day_dict[meal_norm] = {
+                slot_obj = {
                     "title": resolved_title,
                     "recipe_id": int(recipe_id) if recipe_id is not None else None,
                     "is_recommendation": False,
                     "custom_ingredients": [],
                 }
+                if resolved_pairing:
+                    slot_obj["pairing_key"] = resolved_pairing
+                day_dict[meal_norm] = slot_obj
+        return self.save_weekly_plan(days=days, week_start=wk, user_id=user_id)
+
+    def set_weekly_meal_slot_pairing(
+        self,
+        day_keys: list[str],
+        meal_type: str,
+        pairing_key: str,
+        week_start: str | None = None,
+        user_id: int = 1,
+    ) -> dict[str, Any]:
+        """1-kattintásos köret / pékáru csere (vagy eltávolítás üres stringgel) bármelyik betervezett étkezésen."""
+        wk = week_start or current_week_monday()
+        plan = self.get_weekly_plan(wk, user_id=user_id)
+        if not plan:
+            raise ValueError("Még nincs heti menü ezen a héten.")
+        days = plan["days"]
+        valid_day_keys = {d[0] for d in DAYS_HU}
+        meal_norm = strip_accents(meal_type.lower().strip())
+        if meal_norm not in MEAL_TYPES:
+            raise ValueError(f"Ismeretlen étkezés: {meal_type}")
+        clean_pkey = (pairing_key or "").strip()
+        if clean_pkey and clean_pkey not in self.get_pairings_by_key(user_id=user_id):
+            raise ValueError(f"Ismeretlen köret / pékáru: {clean_pkey}")
+
+        for dk in day_keys:
+            day_norm = strip_accents(dk.lower().strip())
+            if day_norm not in valid_day_keys:
+                continue
+            slot = days.get(day_norm, {}).get(meal_norm)
+            if not slot:
+                continue
+            if clean_pkey:
+                slot["pairing_key"] = clean_pkey
+            else:
+                slot.pop("pairing_key", None)
         return self.save_weekly_plan(days=days, week_start=wk, user_id=user_id)
 
     def reset_weekly_plan(self, week_start: str | None = None, user_id: int = 1) -> dict[str, Any]:
@@ -1689,6 +2103,7 @@ class Database:
         wk = week_start or current_week_monday()
         plan = self.get_weekly_plan(wk, user_id=user_id)
         recipes_by_id = {r["id"]: r for r in self.list_recipes(user_id=user_id)}
+        pairings_by_key = self.get_pairings_by_key(user_id=user_id)
         staples_keys = {s["key"] for s in self.list_staples(user_id=user_id)}
         prefs_by_key = {p["ingredient_key"]: p for p in self.list_product_preferences(user_id=user_id)}
         planner_prefs = self.get_planner_settings(user_id=user_id)
@@ -1817,77 +2232,91 @@ class Database:
                     rec_obj = recipes_by_id.get(rid) if rid else None
                     servings = max(1, int(rec_obj["servings"])) if rec_obj else household_size
 
-                    # Ha ebéd vagy vacsora ismétlődik egymást követő napokon:
-                    # - 4+ adagos mentett receptnél (tipikusan 1 fazék leves/főzelék/ragu) vagy
-                    #   ha a recept adagszáma legalább 2x a háztartás mérete, vagy custom_ingredients-nél:
-                    #   1 főzés lefedi az egymást követő napokat (min. 2 nap, max days_per_meal vagy servings//household_size),
-                    #   így 2 napos frankfurti levesből SOHA nem rendel 8 adagot!
+                    # Ha ebéd vagy vacsora ismétlődik egymást követő napokon, a főétel 1 főzési blokk;
+                    # de a mellé választott KÍSÉRŐ (köret / pékáru) minden egyes nap külön számolódik,
+                    # így pl. Hétfőn Rántott karaj + Krumplipüré, Kedden Rántott karaj + Jázmin rizs is pontos!
+                    skip_main_dish = False
                     if meal_code in ("ebed", "vacsora"):
                         prev = batch_state.get(meal_code)
                         if prev and prev[0] == title_key and prev[1] == day_idx - 1 and prev[2] > 0:
                             batch_state[meal_code] = (title_key, day_idx, prev[2] - 1)
-                            continue
-
-                        # Nézzük meg, a következő napo(ko)n is ugyanez az étel következik-e
-                        consecutive_days = 1
-                        for look_idx in range(day_idx + 1, len(active_days)):
-                            nxt_slot = plan["days"].get(active_days[look_idx][0], {}).get(meal_code)
-                            if not nxt_slot:
-                                break
-                            nxt_rid = nxt_slot.get("recipe_id")
-                            nxt_key = str(nxt_rid) if nxt_rid else normalize_key(nxt_slot.get("title", ""))
-                            if nxt_key == title_key:
-                                consecutive_days += 1
-                            else:
-                                break
-
-                        if consecutive_days > 1 and (
-                            rec_obj is None
-                            or servings >= 4
-                            or servings >= household_size * 2
-                        ):
-                            max_batch_span = max(2, days_per_meal, servings // household_size)
-                            cover = min(consecutive_days, max_batch_span)
-                            batch_state[meal_code] = (title_key, day_idx, cover - 1)
-                            # Egy teljes főzés (1.0x) ha a recept már eleve elég nagy (>= 4 adag vagy >= household_size * cover),
-                            # egyébként arányosan a szükséges adagszámra skálázva.
-                            if rec_obj and servings < household_size:
-                                qty_scale = round(household_size / servings, 2)
-                            else:
-                                qty_scale = 1.0
+                            skip_main_dish = True
+                            qty_scale = 0.0
                         else:
-                            batch_state.pop(meal_code, None)
-                            # Egy főtt étel (ebéd/vacsora) 1 napra se feleződjön le: min. 1.0x főzés,
-                            # csak akkor skálázunk felfelé, ha a háztartás nagyobb a recept adagszámánál.
-                            if rec_obj and household_size > servings:
-                                qty_scale = round(household_size / servings, 2)
+                            # Nézzük meg, a következő napo(ko)n is ugyanez az étel következik-e
+                            consecutive_days = 1
+                            for look_idx in range(day_idx + 1, len(active_days)):
+                                nxt_slot = plan["days"].get(active_days[look_idx][0], {}).get(meal_code)
+                                if not nxt_slot:
+                                    break
+                                nxt_rid = nxt_slot.get("recipe_id")
+                                nxt_key = str(nxt_rid) if nxt_rid else normalize_key(nxt_slot.get("title", ""))
+                                if nxt_key == title_key:
+                                    consecutive_days += 1
+                                else:
+                                    break
+
+                            if consecutive_days > 1 and (
+                                rec_obj is None
+                                or servings >= 4
+                                or servings >= household_size * 2
+                            ):
+                                max_batch_span = max(2, days_per_meal, servings // household_size)
+                                cover = min(consecutive_days, max_batch_span)
+                                batch_state[meal_code] = (title_key, day_idx, cover - 1)
+                                if rec_obj and servings < household_size:
+                                    qty_scale = round(household_size / servings, 2)
+                                else:
+                                    qty_scale = 1.0
                             else:
-                                qty_scale = 1.0
+                                batch_state.pop(meal_code, None)
+                                if rec_obj and household_size > servings:
+                                    qty_scale = round(household_size / servings, 2)
+                                else:
+                                    qty_scale = 1.0
                     else:
                         batch_state.pop(meal_code, None)
                         qty_scale = round(household_size / servings, 2) if rec_obj else 1.0
 
                     origin_label = f"{day_label} {meal_code}: {slot.get('title', '')}"
-                    custom_ings = slot.get("custom_ingredients") or []
-                    if rec_obj and not custom_ings:
-                        for ing in rec_obj["ingredients"]:
+                    if not skip_main_dish:
+                        custom_ings = slot.get("custom_ingredients") or []
+                        if rec_obj and not custom_ings:
+                            for ing in rec_obj["ingredients"]:
+                                _accumulate(
+                                    ing["name"],
+                                    round(float(ing["quantity"]) * qty_scale, 2),
+                                    ing["unit"],
+                                    bool(ing["is_staple"]),
+                                    ing.get("brand_hint", ""),
+                                    origin_label,
+                                )
+                        else:
+                            for ing in custom_ings:
+                                _accumulate(
+                                    str(ing.get("name", "")),
+                                    float(ing.get("quantity", 1) or 1),
+                                    str(ing.get("unit", "db") or "db"),
+                                    bool(ing.get("is_staple", False)),
+                                    str(ing.get("brand_hint", "") or ""),
+                                    origin_label,
+                                )
+
+                    # Kísérő (köret / pékáru) hozzávalók hozzáadása az adott napra (household_size főre!)
+                    slot_pkey = slot.get("pairing_key")
+                    if slot_pkey is None and rec_obj and rec_obj.get("pairing_mode") in ("bread", "side"):
+                        slot_pkey = rec_obj.get("default_pairing_key") or ""
+                    if slot_pkey and slot_pkey in pairings_by_key:
+                        p_obj = pairings_by_key[slot_pkey]
+                        p_origin = f"{day_label} {meal_code} kísérő: {p_obj['title']}"
+                        for p_ing in p_obj.get("ingredients", []):
                             _accumulate(
-                                ing["name"],
-                                round(float(ing["quantity"]) * qty_scale, 2),
-                                ing["unit"],
-                                bool(ing["is_staple"]),
-                                ing.get("brand_hint", ""),
-                                origin_label,
-                            )
-                    else:
-                        for ing in custom_ings:
-                            _accumulate(
-                                str(ing.get("name", "")),
-                                float(ing.get("quantity", 1) or 1),
-                                str(ing.get("unit", "db") or "db"),
-                                bool(ing.get("is_staple", False)),
-                                str(ing.get("brand_hint", "") or ""),
-                                origin_label,
+                                str(p_ing["name"]),
+                                round(float(p_ing.get("quantity", 1) or 1) * household_size, 2),
+                                str(p_ing.get("unit", "g") or "g"),
+                                bool(p_ing.get("is_staple", False)),
+                                str(p_ing.get("brand_hint", "") or ""),
+                                p_origin,
                             )
 
             for adhoc in plan.get("adhoc_items", []):

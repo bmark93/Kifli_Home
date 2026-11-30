@@ -13,9 +13,34 @@ export interface ReleaseEntry {
   changes: ReleaseChange[];
 }
 
-export const APP_VERSION = "v2.5.0";
+export const APP_VERSION = "v2.6.0";
 
 export const RELEASE_NOTES: ReleaseEntry[] = [
+  {
+    version: "v2.6.0",
+    date: "2026-11-30",
+    headline: "1-érintéses cserélhető Köret & Pékáru kísérők (duplikált receptek nélkül!)",
+    changes: [
+      {
+        tag: "new",
+        title: "Cserélhető Pékáru & Köret pirula a Heti menüben",
+        detail:
+          "Elég egyszer felvenni pl. a Virslit vagy a Rántott karajt: a menükártyán 1 érintéssel átválthatod a kísérőjét (pl. Vadkovászos kenyér ↔ Puffasztott rizs, Krumplipüré ↔ Jázmin rizs / Bulgur / Saláta).",
+      },
+      {
+        tag: "new",
+        title: "Beépített + saját bővíthető Köretek & Pékáruk tár (Kamra fül)",
+        detail:
+          "14 előre beállított kísérő pontos Kifli-alapanyagokkal és makrókkal, amit saját tételekkel (pl. Kuszkusz, Abonett) is szabadon bővíthetsz.",
+      },
+      {
+        tag: "perf",
+        title: "Automatikus bevásárlólista & napi kalória szinkron",
+        detail:
+          "2 napos főtt ételnél a főétel 1 főzés marad, miközben a két napra választott két különböző köretet külön-külön pontosan kiszámolja (0 AI tokennel).",
+      },
+    ],
+  },
   {
     version: "v2.5.0",
     date: "2026-11-30",
