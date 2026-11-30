@@ -1088,5 +1088,90 @@ def test_fast_hybrid_cart_builder_full_coverage_and_anti_loop(tmp_path: Path) ->
     assert zsepi_after["status"] == "IN_CART"
 
 
+def test_swappable_pairings_bread_sides_and_multiday_batch_mix(tmp_path: Path) -> None:
+    settings = _make_settings(tmp_path)
+    app = create_app(custom_settings=settings, enable_background=False)
+    with TestClient(app) as client:
+        # 1. Beépített kísérők (pékáruk + köretek) lekérése
+        all_pairings = client.get("/api/pairings").json()
+        keys = {p["key"] for p in all_pairings}
+        assert "vadkovaszos_kenyer" in keys
+        assert "puffasztott_rizs" in keys
+        assert "krumplipure" in keys
+        assert "jazmin_rizs" in keys
+
+        # 2. Saját egyéni kísérő hozzáadása (pl. Kuszkusz)
+        custom_p = client.post(
+            "/api/pairings",
+            json={
+                "title": "Kuszkusz",
+                "kind": "side",
+                "kcal_per_serving": 240,
+                "ingredients": [{"name": "kuszkusz", "quantity": 75, "unit": "g"}],
+            },
+        )
+        assert custom_p.status_code == 200
+        assert custom_p.json()["key"] == "custom_kuszkusz"
+
+        # 3. Virsli reggeli alapértelmezett vadkovászos kenyérrel + Rántott karaj alapértelmezett krumplipürével (4 adag)
+        virsli = client.post(
+            "/api/recipes",
+            json={
+                "title": "Roppanós virsli mustárral",
+                "categories": ["reggeli"],
+                "servings": 2,
+                "pairing_mode": "bread",
+                "default_pairing_key": "vadkovaszos_kenyer",
+                "ingredients": [{"name": "bécsi virsli", "quantity": 200, "unit": "g"}],
+            },
+        ).json()
+        karaj = client.post(
+            "/api/recipes",
+            json={
+                "title": "Rántott karaj",
+                "categories": ["ebed"],
+                "servings": 4,
+                "pairing_mode": "side",
+                "default_pairing_key": "krumplipure",
+                "ingredients": [{"name": "sertéskaraj", "quantity": 600, "unit": "g"}],
+            },
+        ).json()
+
+        # Hétfő + Kedd reggeli: Virsli (automatikusan vadkovaszos_kenyer kísérővel indul)
+        client.put(
+            "/api/weekly-plan/slot",
+            json={"days": ["hetfo", "kedd"], "meal_type": "reggeli", "recipe_id": virsli["id"]},
+        )
+        # Kedd reggelin 1 bökéssel átváltjuk puffasztott rizsre (nem kell új recept!)
+        client.put(
+            "/api/weekly-plan/slot/pairing",
+            json={"days": ["kedd"], "meal_type": "reggeli", "pairing_key": "puffasztott_rizs"},
+        )
+
+        # Hétfő + Kedd ebéd: Rántott karaj (2 napos főzés = 1x 600g karaj!),
+        # DE Hétfőn krumplipürével, Kedden pedig jázmin rizzsel!
+        client.put(
+            "/api/weekly-plan/slot",
+            json={"days": ["hetfo", "kedd"], "meal_type": "ebed", "recipe_id": karaj["id"]},
+        )
+        swap_side = client.put(
+            "/api/weekly-plan/slot/pairing",
+            json={"days": ["kedd"], "meal_type": "ebed", "pairing_key": "jazmin_rizs"},
+        )
+        assert swap_side.status_code == 200
+        agg = swap_side.json()["aggregated_shopping"]["recipe_and_adhoc_items"]
+        by_name = {i["name"].lower(): i for i in agg}
+
+        # Főétel (4 adagos karaj 2 egymást követő napra): 1 főzés = 600 g (NEM 1200 g!)
+        assert by_name["sertéskaraj"]["quantity"] == 600.0
+        # Mindkét napi eltérő köret bekerült 2 főre (háztartás alapértelmezés = 2 fő):
+        assert by_name["burgonya"]["quantity"] == 500.0  # Hétfő krumplipüré: 2 * 250g
+        assert by_name["jázmin rizs"]["quantity"] == 160.0  # Kedd rizs: 2 * 80g
+        # Reggeli kísérők: Hétfőn vadkovászos kenyér (2*95g = 190g), Kedden puffasztott rizs (2*30g = 60g)
+        assert by_name["vadkovászos kenyér"]["quantity"] == 190.0
+        assert by_name["puffasztott rizs"]["quantity"] == 60.0
+
+
+
 
 

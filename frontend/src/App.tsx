@@ -56,6 +56,7 @@ import {
   type KifliRecipeItem,
   type KifliRecipeSearchResponse,
   type OptimizePrivateLabelResponse,
+  type PairingItem,
   type PlannerSettings,
   type PrivateLabelSwapProposal,
   type Recipe,
@@ -248,6 +249,22 @@ export default function App() {
   const [recCarbs, setRecCarbs] = useState<number>(0);
   const [recFat, setRecFat] = useState<number>(0);
   const [recIsPublic, setRecIsPublic] = useState<boolean>(false);
+  const [recPairingMode, setRecPairingMode] = useState<"none" | "bread" | "side">("none");
+  const [recDefaultPairingKey, setRecDefaultPairingKey] = useState<string>("");
+  const [pairings, setPairings] = useState<PairingItem[]>([]);
+  const [pairingPickerTarget, setPairingPickerTarget] = useState<{
+    day: string;
+    mealType: "reggeli" | "ebed" | "vacsora";
+    mealTitle: string;
+    currentPairingKey: string;
+    preferredKind: "bread" | "side";
+  } | null>(null);
+  const [newPairingTitle, setNewPairingTitle] = useState<string>("");
+  const [newPairingKind, setNewPairingKind] = useState<"bread" | "side">("side");
+  const [newPairingIngName, setNewPairingIngName] = useState<string>("");
+  const [newPairingIngQty, setNewPairingIngQty] = useState<number>(100);
+  const [newPairingIngUnit, setNewPairingIngUnit] = useState<string>("g");
+  const [newPairingKcal, setNewPairingKcal] = useState<number>(200);
   const [recImageUrl, setRecImageUrl] = useState<string>("");
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
   const [pendingImagePreview, setPendingImagePreview] = useState<string>("");
@@ -268,6 +285,8 @@ export default function App() {
     setRecCarbs(0);
     setRecFat(0);
     setRecIsPublic(false);
+    setRecPairingMode("none");
+    setRecDefaultPairingKey("");
     setRecImageUrl("");
     setPendingImageFile(null);
     setPendingImagePreview("");
@@ -288,6 +307,8 @@ export default function App() {
     setRecCarbs(r.carbs_g || 0);
     setRecFat(r.fat_g || 0);
     setRecIsPublic(Boolean(r.is_public));
+    setRecPairingMode((r.pairing_mode as "none" | "bread" | "side") || "none");
+    setRecDefaultPairingKey(r.default_pairing_key || "");
     setRecImageUrl(r.image_url || "");
     setPendingImageFile(null);
     setPendingImagePreview("");
@@ -368,18 +389,20 @@ export default function App() {
 
   async function loadRecipesAndSettings() {
     try {
-      const [rc, stp, prf, ps, hh] = await Promise.all([
+      const [rc, stp, prf, ps, hh, prs] = await Promise.all([
         apiFetch<Recipe[]>("/api/recipes"),
         apiFetch<Array<{ key: string; display_name: string }>>("/api/staples"),
         apiFetch<any[]>("/api/preferences"),
         apiFetch<PlannerSettings>("/api/planner-settings"),
         apiFetch<HouseholdInfo>("/api/household").catch(() => null),
+        apiFetch<PairingItem[]>("/api/pairings").catch(() => [] as PairingItem[]),
       ]);
       setRecipes(rc);
       setStaples(stp);
       setPrefs(prf);
       setPlannerSettings(ps);
       if (hh) setHousehold(hh);
+      setPairings(prs);
     } catch {
       // silent
     }
@@ -860,6 +883,8 @@ export default function App() {
             carbs_g: recCarbs,
             fat_g: recFat,
             is_public: recIsPublic,
+            pairing_mode: recPairingMode,
+            default_pairing_key: recPairingMode === "none" ? "" : recDefaultPairingKey,
             image_url: recImageUrl,
             instructions: recInstructions.trim(),
             source_url: recSourceUrl.trim(),
@@ -935,6 +960,37 @@ export default function App() {
     for (const r of recipes) map[r.id] = r;
     return map;
   }, [recipes]);
+
+  const pairingsByKey = useMemo(() => {
+    const map: Record<string, PairingItem> = {};
+    for (const p of pairings) map[p.key] = p;
+    return map;
+  }, [pairings]);
+
+  async function handleSelectSlotPairing(
+    days: string[],
+    mealType: "reggeli" | "ebed" | "vacsora",
+    pairingKey: string
+  ) {
+    setBusyAction("pairing-swap");
+    try {
+      const updated = await apiFetch<WeeklyPlanResponse>("/api/weekly-plan/slot/pairing", {
+        method: "PUT",
+        body: JSON.stringify({ days, meal_type: mealType, pairing_key: pairingKey }),
+      });
+      setWeekly(updated);
+      setPairingPickerTarget(null);
+      if (pairingKey && pairingsByKey[pairingKey]) {
+        notify(`${pairingsByKey[pairingKey].emoji} Kísérő frissítve: ${pairingsByKey[pairingKey].title}`);
+      } else {
+        notify("Kísérő eltávolítva az étkezésről.");
+      }
+    } catch (err: any) {
+      notify(err.message || "Hiba a kísérő mentésekor", "err");
+    } finally {
+      setBusyAction("");
+    }
+  }
 
   const filteredRecipes = useMemo(() => {
     const q = recipeSearch.trim().toLowerCase();
@@ -1423,6 +1479,19 @@ export default function App() {
                               acc.c += rec.carbs_g || 0;
                               acc.f += rec.fat_g || 0;
                             }
+                            const resolvedPKey =
+                              sl?.pairing_key !== undefined
+                                ? sl.pairing_key
+                                : rec?.pairing_mode && rec.pairing_mode !== "none"
+                                ? rec.default_pairing_key || ""
+                                : "";
+                            const pItem = resolvedPKey ? pairingsByKey[resolvedPKey] : undefined;
+                            if (sl && pItem && pItem.kcal_per_serving > 0) {
+                              acc.kcal += pItem.kcal_per_serving;
+                              acc.p += pItem.protein_g || 0;
+                              acc.c += pItem.carbs_g || 0;
+                              acc.f += pItem.fat_g || 0;
+                            }
                             return acc;
                           },
                           { kcal: 0, p: 0, c: 0, f: 0 }
@@ -1518,9 +1587,26 @@ export default function App() {
                               {meals.map((m) => {
                                 const slot = slots[m.code];
                                 const MIcon = m.icon;
+                                const slotRec = slot?.recipe_id
+                                  ? recipesById[slot.recipe_id]
+                                  : undefined;
+                                const activePairingKey =
+                                  slot?.pairing_key !== undefined
+                                    ? slot.pairing_key
+                                    : slotRec?.pairing_mode && slotRec.pairing_mode !== "none"
+                                    ? slotRec.default_pairing_key || ""
+                                    : "";
+                                const activePairing = activePairingKey
+                                  ? pairingsByKey[activePairingKey]
+                                  : undefined;
+                                const defaultKindForMeal: "bread" | "side" =
+                                  slotRec?.pairing_mode === "bread" ||
+                                  (slotRec?.pairing_mode !== "side" && m.code === "reggeli")
+                                    ? "bread"
+                                    : "side";
+
                                 return (
-                                  <button
-                                    type="button"
+                                  <div
                                     key={m.code}
                                     onClick={() =>
                                       setSwapTarget({
@@ -1531,32 +1617,80 @@ export default function App() {
                                     }
                                     className="w-full text-left group rounded-2xl bg-slate-50 hover:bg-emerald-50/70 dark:bg-[#151912] dark:hover:bg-white/[0.04] border border-slate-200/80 hover:border-emerald-500/40 dark:border-white/5 p-3.5 flex flex-col justify-between transition cursor-pointer"
                                   >
-                                    <div className="flex items-center justify-between gap-2 mb-1.5 w-full">
-                                      <span
-                                        className={`flex items-center gap-1.5 text-xs font-semibold ${m.accent}`}
-                                      >
-                                        <MIcon className="w-3.5 h-3.5" />
-                                        {m.label}
-                                      </span>
-                                      <div className="flex items-center gap-1.5">
-                                        {slot?.is_recommendation && (
-                                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/30">
-                                            🌟 +1
+                                    <div>
+                                      <div className="flex items-center justify-between gap-2 mb-1.5 w-full">
+                                        <span
+                                          className={`flex items-center gap-1.5 text-xs font-semibold ${m.accent}`}
+                                        >
+                                          <MIcon className="w-3.5 h-3.5" />
+                                          {m.label}
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                          {slot?.is_recommendation && (
+                                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/30">
+                                              🌟 +1
+                                            </span>
+                                          )}
+                                          <span className="text-[11px] text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 flex items-center gap-0.5 font-medium">
+                                            <ArrowLeftRight className="w-3 h-3" />
+                                          </span>
+                                        </div>
+                                      </div>
+                                      <div className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-snug">
+                                        {slot?.title || (
+                                          <span className="text-slate-400 dark:text-slate-500 font-normal italic">
+                                            + Recept választása...
                                           </span>
                                         )}
-                                        <span className="text-[11px] text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 flex items-center gap-0.5 font-medium">
-                                          <ArrowLeftRight className="w-3 h-3" />
-                                        </span>
                                       </div>
                                     </div>
-                                    <div className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-snug">
-                                      {slot?.title || (
-                                        <span className="text-slate-400 dark:text-slate-500 font-normal italic">
-                                          + Recept választása...
-                                        </span>
-                                      )}
-                                    </div>
-                                  </button>
+
+                                    {slot?.title && (
+                                      <div className="mt-2 pt-1.5 flex flex-wrap items-center gap-1.5">
+                                        {activePairing ? (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setPairingPickerTarget({
+                                                day: dayObj.key,
+                                                mealType: m.code,
+                                                mealTitle: slot.title,
+                                                currentPairingKey: activePairing.key,
+                                                preferredKind: activePairing.kind,
+                                              });
+                                            }}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#6FA014]/12 hover:bg-[#6FA014]/22 text-[#47690C] dark:text-[#A3E635] border border-[#6FA014]/30 text-[11px] font-bold transition"
+                                            title="Kattints a köret / pékáru 1-érintéses cseréjéhez"
+                                          >
+                                            <span>{activePairing.emoji}</span>
+                                            <span>{activePairing.title}</span>
+                                            <span className="opacity-60 text-[9px]">▾</span>
+                                          </button>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setPairingPickerTarget({
+                                                day: dayObj.key,
+                                                mealType: m.code,
+                                                mealTitle: slot.title,
+                                                currentPairingKey: "",
+                                                preferredKind: defaultKindForMeal,
+                                              });
+                                            }}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/80 dark:bg-white/5 hover:border-[#6FA014]/40 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 border border-dashed border-slate-300 dark:border-white/10 text-[10px] font-semibold transition"
+                                            title="Köret vagy pékáru hozzáadása ehhez az étkezéshez"
+                                          >
+                                            <span>
+                                              + {defaultKindForMeal === "bread" ? "Pékáru" : "Köret"}
+                                            </span>
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
                                 );
                               })}
                             </div>
@@ -2535,6 +2669,15 @@ export default function App() {
                                     {Math.round(r.carbs_g)}g · Zs {Math.round(r.fat_g)}g
                                   </span>
                                 )}
+                                {r.pairing_mode && r.pairing_mode !== "none" && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#6FA014]/15 text-[#47690C] dark:text-[#A3E635] border border-[#6FA014]/30">
+                                    {r.default_pairing_key && pairingsByKey[r.default_pairing_key]
+                                      ? `${pairingsByKey[r.default_pairing_key].emoji} + ${pairingsByKey[r.default_pairing_key].title} (cserélhető)`
+                                      : r.pairing_mode === "bread"
+                                      ? "🥐 Cserélhető pékáruval"
+                                      : "🍚 Cserélhető körettel"}
+                                  </span>
+                                )}
                               </div>
 
                               <div className="flex flex-wrap gap-1.5 mt-3">
@@ -3009,6 +3152,162 @@ export default function App() {
                     </div>
                   )}
                 </div>
+              </div>
+
+              {/* 🥐🍚 Közös Köretek & Pékáruk tár a Kamrában (bővíthető egyéni tételekkel) */}
+              <div className="rounded-3xl bg-white dark:bg-[#1C2218] border border-slate-200/80 dark:border-white/5 p-5 sm:p-6 space-y-4 shadow-sm dark:shadow-none">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white">
+                      🥐🍚 Cserélhető Pékáruk &amp; Köretek
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Ezeket a kísérőket 1 bökéssel párosíthatod bármelyik reggelihez, ebédhez vagy vacsorához a Heti menüben — a bevásárlólista és a napi kalória automatikusan számolja őket (1 főre megadott adagokkal).
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {(
+                    [
+                      { kind: "bread", title: "🥐 Reggeli pékáruk / alapok" },
+                      { kind: "side", title: "🍚 Ebéd & vacsora köretek" },
+                    ] as const
+                  ).map((grp) => (
+                    <div
+                      key={grp.kind}
+                      className="rounded-2xl bg-[#F6F6F2] dark:bg-[#121510] border border-slate-200/80 dark:border-white/10 p-4 space-y-2.5"
+                    >
+                      <div className="text-xs font-extrabold text-slate-800 dark:text-white">
+                        {grp.title}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {pairings
+                          .filter((p) => p.kind === grp.kind)
+                          .map((p) => (
+                            <div
+                              key={p.key}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#1C2218] border border-slate-200 dark:border-white/10 text-xs"
+                            >
+                              <span>{p.emoji}</span>
+                              <span className="font-bold text-slate-800 dark:text-slate-100">
+                                {p.title}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {p.kcal_per_serving} kcal
+                              </span>
+                              {p.is_custom && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await apiFetch(`/api/pairings/${encodeURIComponent(p.key)}`, {
+                                      method: "DELETE",
+                                    });
+                                    await loadRecipesAndSettings();
+                                    notify("Egyéni kísérő törölve.");
+                                  }}
+                                  className="text-slate-400 hover:text-rose-500 ml-0.5"
+                                  title="Egyéni kísérő törlése"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Saját új köret / pékáru gyors felvétele */}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newPairingTitle.trim()) return;
+                    try {
+                      await apiFetch("/api/pairings", {
+                        method: "POST",
+                        body: JSON.stringify({
+                          title: newPairingTitle.trim(),
+                          kind: newPairingKind,
+                          kcal_per_serving: newPairingKcal,
+                          ingredients: [
+                            {
+                              name: (newPairingIngName || newPairingTitle).trim(),
+                              quantity: newPairingIngQty || 100,
+                              unit: newPairingIngUnit || "g",
+                            },
+                          ],
+                        }),
+                      });
+                      setNewPairingTitle("");
+                      setNewPairingIngName("");
+                      await loadRecipesAndSettings();
+                      notify("✅ Új cserélhető kísérő hozzáadva!");
+                    } catch (err: any) {
+                      notify(err.message || "Hiba a mentéskor", "err");
+                    }
+                  }}
+                  className="grid grid-cols-1 sm:grid-cols-6 gap-2 pt-2 border-t border-slate-200 dark:border-white/5"
+                >
+                  <select
+                    value={newPairingKind}
+                    onChange={(e) => setNewPairingKind(e.target.value as "bread" | "side")}
+                    className="bg-[#F6F6F2] dark:bg-[#121510] text-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs font-bold border border-slate-200 dark:border-white/10"
+                  >
+                    <option value="bread">🥐 Pékáru</option>
+                    <option value="side">🍚 Köret</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={newPairingTitle}
+                    onChange={(e) => setNewPairingTitle(e.target.value)}
+                    placeholder="Új kísérő neve (pl. Kuszkusz, Abonett)"
+                    className="sm:col-span-2 bg-[#F6F6F2] dark:bg-[#121510] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs border border-slate-200 dark:border-white/10"
+                  />
+                  <div className="flex gap-1.5 sm:col-span-2">
+                    <input
+                      type="text"
+                      value={newPairingIngName}
+                      onChange={(e) => setNewPairingIngName(e.target.value)}
+                      placeholder="Kifli alapanyag"
+                      className="flex-1 min-w-0 bg-[#F6F6F2] dark:bg-[#121510] text-slate-900 dark:text-white rounded-xl px-2.5 py-2 text-xs border border-slate-200 dark:border-white/10"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={newPairingIngQty}
+                      onChange={(e) => setNewPairingIngQty(Math.max(1, parseFloat(e.target.value || "1")))}
+                      className="w-16 bg-[#F6F6F2] dark:bg-[#121510] text-slate-900 dark:text-white text-center rounded-xl px-1.5 py-2 text-xs border border-slate-200 dark:border-white/10"
+                      title="Mennyiség 1 főre"
+                    />
+                    <input
+                      type="text"
+                      value={newPairingIngUnit}
+                      onChange={(e) => setNewPairingIngUnit(e.target.value)}
+                      className="w-12 bg-[#F6F6F2] dark:bg-[#121510] text-slate-900 dark:text-white text-center rounded-xl px-1.5 py-2 text-xs border border-slate-200 dark:border-white/10"
+                      placeholder="g"
+                    />
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      value={newPairingKcal}
+                      onChange={(e) => setNewPairingKcal(Math.max(0, parseInt(e.target.value || "0", 10)))}
+                      className="w-16 bg-[#F6F6F2] dark:bg-[#121510] text-slate-900 dark:text-white text-center rounded-xl px-1.5 py-2 text-xs border border-slate-200 dark:border-white/10"
+                      title="Kcal / fő"
+                      placeholder="kcal"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newPairingTitle.trim()}
+                      className="flex-1 px-3 py-2 rounded-xl bg-[#6FA014] hover:bg-[#5C870E] text-white font-bold text-xs disabled:opacity-40"
+                    >
+                      + Hozzáad
+                    </button>
+                  </div>
+                </form>
               </div>
             </div>
           )}
@@ -4310,6 +4609,77 @@ export default function App() {
               </div>
             </div>
 
+            {/* 🥐🍚 Cserélhető Kísérő (Köret / Pékáru) beállítása a recepten */}
+            <div className="rounded-2xl bg-[#F6F6F2] dark:bg-[#121510] border border-slate-200/80 dark:border-white/10 p-3 space-y-2.5">
+              <div>
+                <div className="text-xs font-bold text-slate-800 dark:text-white">
+                  🍽️ Cserélhető köret / pékáru kísérő
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Ha pl. virslit vagy rántott karajt veszel fel, ne írd bele fixen a kenyeret/köretet a hozzávalókba — válaszd ki itt, és a heti menüben 1 bökéssel cserélheted (pl. vadkovászos kenyér ↔ puffasztott rizs, krumplipüré ↔ jázmin rizs)!
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: "none", label: "🚫 Egyben-étel" },
+                    { id: "bread", label: "🥐 Pékáruval" },
+                    { id: "side", label: "🍚 Körettel" },
+                  ] as const
+                ).map((pm) => {
+                  const active = recPairingMode === pm.id;
+                  return (
+                    <button
+                      type="button"
+                      key={pm.id}
+                      onClick={() => {
+                        setRecPairingMode(pm.id);
+                        if (pm.id === "none") {
+                          setRecDefaultPairingKey("");
+                        } else {
+                          const firstMatch = pairings.find((p) => p.kind === pm.id);
+                          const currValid = pairings.some(
+                            (p) => p.key === recDefaultPairingKey && p.kind === pm.id
+                          );
+                          if (!currValid && firstMatch) {
+                            setRecDefaultPairingKey(firstMatch.key);
+                          }
+                        }
+                      }}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
+                        active
+                          ? "bg-[#6FA014] text-white border-[#6FA014] shadow-sm"
+                          : "bg-white dark:bg-[#1C2218] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10"
+                      }`}
+                    >
+                      {pm.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {recPairingMode !== "none" && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Alapértelmezett kísérő (a heti menüben bármelyik napra 1 bökéssel átváltható):
+                  </label>
+                  <select
+                    value={recDefaultPairingKey}
+                    onChange={(e) => setRecDefaultPairingKey(e.target.value)}
+                    className="w-full bg-white dark:bg-[#1C2218] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-xs font-semibold border border-slate-200 dark:border-white/10"
+                  >
+                    {pairings
+                      .filter((p) => p.kind === recPairingMode)
+                      .map((p) => (
+                        <option key={p.key} value={p.key}>
+                          {p.emoji} {p.title} (+{p.kcal_per_serving} kcal/fő)
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -4443,6 +4813,120 @@ export default function App() {
               {editingRecipeId !== null ? "Módosítások mentése" : "Recept mentése"}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* MODAL: 1-ÉRINTÉSES KÖRET / PÉKÁRU KÍSÉRŐ CSERE */}
+      {pairingPickerTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#1C2218] border border-slate-200 dark:border-white/10 p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
+                  Kísérő választása
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {DAYS.find((d) => d.key === pairingPickerTarget.day)?.label} ·{" "}
+                  <strong className="text-slate-700 dark:text-slate-200">
+                    {pairingPickerTarget.mealTitle}
+                  </strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPairingPickerTarget(null)}
+                className="p-1.5 rounded-full bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F6F6F2] dark:bg-[#121510]">
+              {(
+                [
+                  { kind: "bread", label: "🥐 Pékáruk / Reggeli" },
+                  { kind: "side", label: "🍚 Köretek" },
+                ] as const
+              ).map((tab) => {
+                const active = pairingPickerTarget.preferredKind === tab.kind;
+                return (
+                  <button
+                    type="button"
+                    key={tab.kind}
+                    onClick={() =>
+                      setPairingPickerTarget((prev) =>
+                        prev ? { ...prev, preferredKind: tab.kind } : null
+                      )
+                    }
+                    className={`py-2 rounded-xl text-xs font-bold transition ${
+                      active
+                        ? "bg-white dark:bg-[#1C2218] text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1.5">
+              {pairings
+                .filter((p) => p.kind === pairingPickerTarget.preferredKind)
+                .map((p) => {
+                  const selected = pairingPickerTarget.currentPairingKey === p.key;
+                  return (
+                    <button
+                      type="button"
+                      key={p.key}
+                      disabled={busyAction === "pairing-swap"}
+                      onClick={() =>
+                        handleSelectSlotPairing(
+                          [pairingPickerTarget.day],
+                          pairingPickerTarget.mealType,
+                          p.key
+                        )
+                      }
+                      className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border text-left transition ${
+                        selected
+                          ? "bg-[#6FA014]/15 border-[#6FA014] text-slate-900 dark:text-white"
+                          : "bg-[#F6F6F2] dark:bg-[#121510] hover:border-[#6FA014]/50 border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-slate-200"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-lg shrink-0">{p.emoji}</span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">{p.title}</div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            {p.ingredients.map((i) => `${i.name} (${i.quantity} ${i.unit}/fő)`).join(", ")}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300">
+                        +{p.kcal_per_serving} kcal
+                      </span>
+                    </button>
+                  );
+                })}
+
+              {pairingPickerTarget.currentPairingKey && (
+                <button
+                  type="button"
+                  disabled={busyAction === "pairing-swap"}
+                  onClick={() =>
+                    handleSelectSlotPairing(
+                      [pairingPickerTarget.day],
+                      pairingPickerTarget.mealType,
+                      ""
+                    )
+                  }
+                  className="w-full py-2.5 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold mt-2 transition"
+                >
+                  🚫 Kísérő nélkül (low-carb / önmagában)
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

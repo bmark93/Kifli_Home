@@ -176,6 +176,10 @@ LOCAL_TOOLS_SPEC: list[dict[str, Any]] = [
                                     "type": "integer",
                                     "description": "Ha saját mentett receptből van, annak az ID-ja (különben hagyd ki)",
                                 },
+                                "pairing_key": {
+                                    "type": "string",
+                                    "description": "Opcionális köret / pékáru kulcs (pl. vadkovaszos_kenyer, puffasztott_rizs, krumplipure, jazmin_rizs, bulgur, kevert_salata). Ha a receptnek van default_pairing_key-je, de más köret jobban illik (pl. kalóriacél miatt), itt felülbírálhatod!",
+                                },
                                 "is_recommendation": {
                                     "type": "boolean",
                                     "description": "True pontosan a heti +1 új ajánlásnál",
@@ -220,6 +224,10 @@ LOCAL_TOOLS_SPEC: list[dict[str, Any]] = [
                     "recipe_id": {
                         "type": "integer",
                         "description": "Mentett recept ID, ha létezik az adatbázisban",
+                    },
+                    "pairing_key": {
+                        "type": "string",
+                        "description": "Opcionális köret / pékáru kulcs (pl. vadkovaszos_kenyer, puffasztott_rizs, krumplipure, jazmin_rizs, bulgur, kevert_salata)",
                     },
                     "custom_ingredients": {
                         "type": "array",
@@ -722,6 +730,8 @@ class ChefShoppingAgent:
                     "protein_g": r["protein_g"],
                     "carbs_g": r["carbs_g"],
                     "fat_g": r["fat_g"],
+                    "pairing_mode": r.get("pairing_mode", "none"),
+                    "default_pairing_key": r.get("default_pairing_key", ""),
                     "ingredients": [
                         {"name": i["name"], "quantity": i["quantity"], "unit": i["unit"]}
                         for i in r.get("ingredients", [])
@@ -781,16 +791,27 @@ class ChefShoppingAgent:
 
         if name == "save_full_weekly_plan":
             days_struct: dict[str, dict[str, Any]] = {d[0]: {} for d in DAYS_HU}
+            recipes_lookup = {r["id"]: r for r in self.db.list_recipes(user_id=user_id)}
+            valid_pkeys = set(self.db.get_pairings_by_key(user_id=user_id).keys())
             for slot in args.get("slots", []):
                 dkey = slot["day"].strip().lower()
                 mkey = slot["meal_type"].strip().lower()
                 if dkey in days_struct:
-                    days_struct[dkey][mkey] = {
+                    rid = slot.get("recipe_id")
+                    pkey = (slot.get("pairing_key") or "").strip()
+                    if not pkey and rid and int(rid) in recipes_lookup:
+                        rec_ref = recipes_lookup[int(rid)]
+                        if rec_ref.get("pairing_mode") in ("bread", "side"):
+                            pkey = rec_ref.get("default_pairing_key") or ""
+                    slot_data: dict[str, Any] = {
                         "title": slot["title"],
-                        "recipe_id": slot.get("recipe_id"),
+                        "recipe_id": rid,
                         "is_recommendation": bool(slot.get("is_recommendation", False)),
                         "custom_ingredients": slot.get("custom_ingredients") or [],
                     }
+                    if pkey and pkey in valid_pkeys:
+                        slot_data["pairing_key"] = pkey
+                    days_struct[dkey][mkey] = slot_data
             return self.db.save_weekly_plan(
                 days=days_struct,
                 recommendation_note=args.get("recommendation_note", ""),
@@ -804,6 +825,7 @@ class ChefShoppingAgent:
                 title=args["title"],
                 recipe_id=args.get("recipe_id"),
                 custom_ingredients=args.get("custom_ingredients"),
+                pairing_key=args.get("pairing_key"),
                 user_id=user_id,
             )
 

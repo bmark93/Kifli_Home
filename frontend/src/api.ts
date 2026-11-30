@@ -55,6 +55,7 @@ export interface StatusInfo {
 export interface MealSlot {
   title: string;
   recipe_id?: number | null;
+  pairing_key?: string;
   is_recommendation?: boolean;
   custom_ingredients?: Array<{ name: string; quantity: number; unit: string; is_staple?: boolean }>;
 }
@@ -127,7 +128,23 @@ export interface Recipe {
   fat_g: number;
   is_public?: boolean;
   copied_count?: number;
+  pairing_mode?: "none" | "bread" | "side";
+  default_pairing_key?: string;
   ingredients: Ingredient[];
+}
+
+export interface PairingItem {
+  id?: number;
+  key: string;
+  kind: "bread" | "side";
+  title: string;
+  emoji: string;
+  kcal_per_serving: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  ingredients: Ingredient[];
+  is_custom?: boolean;
 }
 
 export interface CommunityRecipe extends Recipe {

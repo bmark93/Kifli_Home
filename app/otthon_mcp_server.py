@@ -175,6 +175,8 @@ def create_otthon_mcp_server(db: Database, settings: Settings) -> tuple[MCPServe
         carbs_g: float | None = None,
         fat_g: float | None = None,
         is_public: bool | None = None,
+        pairing_mode: str | None = None,
+        default_pairing_key: str | None = None,
     ) -> dict[str, Any]:
         return db.create_or_update_recipe(
             title=title,
@@ -191,6 +193,8 @@ def create_otthon_mcp_server(db: Database, settings: Settings) -> tuple[MCPServe
             carbs_g=carbs_g,
             fat_g=fat_g,
             is_public=is_public,
+            pairing_mode=pairing_mode,
+            default_pairing_key=default_pairing_key,
             user_id=_uid(),
         )
 
@@ -329,6 +333,7 @@ def create_otthon_mcp_server(db: Database, settings: Settings) -> tuple[MCPServe
         recipe_id: int | None = None,
         custom_title: str = "",
         clear: bool = False,
+        pairing_key: str | None = None,
     ) -> dict[str, Any]:
         return db.set_weekly_meal_slots_manual(
             day_keys=days,
@@ -336,6 +341,7 @@ def create_otthon_mcp_server(db: Database, settings: Settings) -> tuple[MCPServe
             recipe_id=recipe_id,
             custom_title=custom_title,
             clear=clear,
+            pairing_key=pairing_key,
             user_id=_uid(),
         )
 

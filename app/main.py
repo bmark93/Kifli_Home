@@ -91,7 +91,26 @@ class RecipeInput(BaseModel):
     carbs_g: float | None = None
     fat_g: float | None = None
     is_public: bool | None = None
+    pairing_mode: str | None = None  # "none" | "bread" | "side"
+    default_pairing_key: str | None = None
     ingredients: list[IngredientInput] = Field(default_factory=list)
+
+
+class CustomPairingInput(BaseModel):
+    title: str
+    kind: str = "side"  # "bread" | "side"
+    emoji: str = ""
+    kcal_per_serving: int = 0
+    protein_g: float = 0.0
+    carbs_g: float = 0.0
+    fat_g: float = 0.0
+    ingredients: list[IngredientInput] = Field(default_factory=list)
+
+
+class SlotPairingUpdateInput(BaseModel):
+    days: list[str] = Field(min_length=1)
+    meal_type: str
+    pairing_key: str = ""  # "" = kísérő eltávolítása
 
 
 class RecipeVisibilityInput(BaseModel):
@@ -160,6 +179,7 @@ class ManualSlotSwapInput(BaseModel):
     recipe_id: int | None = None
     custom_title: str = ""
     clear: bool = False
+    pairing_key: str | None = None
 
 
 class PlannerSettingsInput(BaseModel):
@@ -722,6 +742,8 @@ def create_app(
             carbs_g=payload.carbs_g,
             fat_g=payload.fat_g,
             is_public=payload.is_public,
+            pairing_mode=payload.pairing_mode,
+            default_pairing_key=payload.default_pairing_key,
             ingredients=[i.model_dump() for i in payload.ingredients],
             user_id=_ws_id(user),
         )
@@ -745,6 +767,8 @@ def create_app(
                 carbs_g=payload.carbs_g,
                 fat_g=payload.fat_g,
                 is_public=payload.is_public,
+                pairing_mode=payload.pairing_mode,
+                default_pairing_key=payload.default_pairing_key,
                 ingredients=[i.model_dump() for i in payload.ingredients],
                 user_id=_ws_id(user),
             )
@@ -923,6 +947,43 @@ def create_app(
             "aggregated_shopping": db.aggregate_shopping_list(user_id=uid),
         }
 
+    @app.get("/api/pairings")
+    async def list_pairings_api(
+        kind: str | None = None,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> list[dict[str, Any]]:
+        return db.list_pairings(kind=kind, user_id=_ws_id(user))
+
+    @app.post("/api/pairings")
+    async def create_custom_pairing_api(
+        payload: CustomPairingInput,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        try:
+            return db.create_custom_pairing(
+                title=payload.title,
+                kind=payload.kind,
+                emoji=payload.emoji,
+                kcal_per_serving=payload.kcal_per_serving,
+                protein_g=payload.protein_g,
+                carbs_g=payload.carbs_g,
+                fat_g=payload.fat_g,
+                ingredients=[i.model_dump() for i in payload.ingredients],
+                user_id=_ws_id(user),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.delete("/api/pairings/{pairing_key}")
+    async def delete_custom_pairing_api(
+        pairing_key: str,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        deleted = db.delete_custom_pairing(key=pairing_key, user_id=_ws_id(user))
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Csak saját egyéni köret/pékáru törölhető.")
+        return {"deleted": True, "key": pairing_key}
+
     @app.put("/api/weekly-plan/slot")
     async def manual_swap_weekly_slot(
         payload: ManualSlotSwapInput, user: dict[str, Any] = Depends(get_current_user)
@@ -935,6 +996,26 @@ def create_app(
                 recipe_id=payload.recipe_id,
                 custom_title=payload.custom_title,
                 clear=payload.clear,
+                pairing_key=payload.pairing_key,
+                user_id=uid,
+            )
+            return {
+                "plan": updated_plan,
+                "aggregated_shopping": db.aggregate_shopping_list(user_id=uid),
+            }
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.put("/api/weekly-plan/slot/pairing")
+    async def update_weekly_slot_pairing_api(
+        payload: SlotPairingUpdateInput, user: dict[str, Any] = Depends(get_current_user)
+    ) -> dict[str, Any]:
+        uid = _ws_id(user)
+        try:
+            updated_plan = db.set_weekly_meal_slot_pairing(
+                day_keys=payload.days,
+                meal_type=payload.meal_type,
+                pairing_key=payload.pairing_key,
                 user_id=uid,
             )
             return {
