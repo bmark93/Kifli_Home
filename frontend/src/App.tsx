@@ -68,6 +68,7 @@ import { MealSwapSheet } from "./MealSwapSheet";
 import { FoodTinderSheet } from "./FoodTinderSheet";
 import { PrivateLabelSwapModal } from "./PrivateLabelSwapModal";
 import { LoginView } from "./LoginView";
+import { APP_VERSION, RELEASE_NOTES } from "./changelog";
 
 type TabId = "menu" | "chat" | "cart" | "general" | "recipes" | "pantry" | "settings";
 
@@ -220,6 +221,24 @@ export default function App() {
   const [showImportSheet, setShowImportSheet] = useState(false);
   const [importText, setImportText] = useState("");
   const [generateMenuModalOpen, setGenerateMenuModalOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const [hasUnreadRelease, setHasUnreadRelease] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("kifli_seen_version") !== APP_VERSION;
+    } catch {
+      return false;
+    }
+  });
+
+  function openChangelog() {
+    setChangelogOpen(true);
+    setHasUnreadRelease(false);
+    try {
+      localStorage.setItem("kifli_seen_version", APP_VERSION);
+    } catch {
+      // ignore
+    }
+  }
   const [recTitle, setRecTitle] = useState("");
   const [recCats, setRecCats] = useState<string[]>(["ebed"]);
   const [recServings, setRecServings] = useState(2);
@@ -1048,9 +1067,17 @@ export default function App() {
               <div className="font-extrabold tracking-tight text-slate-900 dark:text-white leading-none text-[17px]">
                 kifli<span className="text-[#6FA014] dark:text-[#8CC61F]">.otthon</span>
               </div>
-              <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-1">
-                Xtra Menü &amp; MCP Séf
-              </div>
+              <button
+                type="button"
+                onClick={openChangelog}
+                className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline"
+                title="Újdonságok és verzióelőzmények"
+              >
+                <span>{APP_VERSION} · Újdonságok</span>
+                {hasUnreadRelease && (
+                  <span className="w-2 h-2 rounded-full bg-[#6FA014] animate-pulse" />
+                )}
+              </button>
             </div>
           </div>
 
@@ -1148,9 +1175,22 @@ export default function App() {
             🥐
           </div>
           <div>
-            <h1 className="text-[16px] font-extrabold tracking-tight leading-none text-slate-900 dark:text-white">
-              kifli<span className="text-[#6FA014] dark:text-[#8CC61F]">.otthon</span>
-            </h1>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-[16px] font-extrabold tracking-tight leading-none text-slate-900 dark:text-white">
+                kifli<span className="text-[#6FA014] dark:text-[#8CC61F]">.otthon</span>
+              </h1>
+              <button
+                type="button"
+                onClick={openChangelog}
+                className="relative inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#6FA014]/15 text-[#47690C] dark:text-[#A3E635] text-[10px] font-extrabold leading-none"
+                title="Újdonságok / Release Notes"
+              >
+                {APP_VERSION}
+                {hasUnreadRelease && (
+                  <span className="ml-1 w-1.5 h-1.5 rounded-full bg-[#6FA014] animate-pulse" />
+                )}
+              </button>
+            </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
               {cart && cart.total_price > 0
                 ? `Kosár: ${formatFt(cart.total_price)}`
@@ -3883,6 +3923,59 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {/* 7. Kártya (Teljes szélességű): 📋 ÚJDONSÁGOK / RELEASE NOTES */}
+              <div className="lg:col-span-3 rounded-3xl bg-white dark:bg-[#1C2218] border border-slate-200/80 dark:border-white/5 p-5 sm:p-6 space-y-3 shadow-sm dark:shadow-none">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Sparkles className="w-5 h-5 text-[#6FA014] dark:text-[#A3E635] shrink-0" />
+                    <div>
+                      <h3 className="font-bold text-base text-slate-900 dark:text-white">
+                        Újdonságok &amp; Release Notes ({APP_VERSION})
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {RELEASE_NOTES[0]?.headline} — {RELEASE_NOTES[0]?.date}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openChangelog}
+                    className="px-4 py-2 rounded-xl bg-[#6FA014]/15 hover:bg-[#6FA014]/25 text-[#47690C] dark:text-[#A3E635] font-bold text-xs transition"
+                  >
+                    Összes kiadás ({RELEASE_NOTES.length}) →
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {(RELEASE_NOTES[0]?.changes || []).map((ch, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-2xl bg-[#F6F6F2] dark:bg-[#121510] border border-slate-200/70 dark:border-white/5 p-3 space-y-1"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                            ch.tag === "new"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : ch.tag === "perf"
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                          }`}
+                        >
+                          {ch.tag === "new" ? "Új" : ch.tag === "perf" ? "Gyorsítás" : "Javítás"}
+                        </span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">
+                          {ch.title}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                        {ch.detail}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -4350,6 +4443,93 @@ export default function App() {
               {editingRecipeId !== null ? "Módosítások mentése" : "Recept mentése"}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* MODAL: ÚJDONSÁGOK / RELEASE NOTES */}
+      {changelogOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/65 dark:bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-2xl rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#1C2218] border border-slate-200 dark:border-white/10 shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-white/10 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-[#6FA014]/15 text-[#47690C] dark:text-[#A3E635] flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
+                    Újdonságok &amp; Verzióelőzmények
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Jelenlegi kiadás: <strong>{APP_VERSION}</strong>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChangelogOpen(false)}
+                className="p-1.5 rounded-full bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+              {RELEASE_NOTES.map((rel, rIdx) => (
+                <div
+                  key={rel.version}
+                  className={`rounded-2xl border p-4 space-y-3 ${
+                    rIdx === 0
+                      ? "bg-[#6FA014]/5 dark:bg-[#6FA014]/10 border-[#6FA014]/30"
+                      : "bg-[#F6F6F2] dark:bg-[#121510] border-slate-200/80 dark:border-white/10"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-[#6FA014] text-white">
+                        {rel.version}
+                      </span>
+                      {rIdx === 0 && (
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                          Legfrissebb
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-400">{rel.date}</span>
+                  </div>
+
+                  <div className="font-bold text-sm text-slate-900 dark:text-white">
+                    {rel.headline}
+                  </div>
+
+                  <div className="space-y-2">
+                    {rel.changes.map((ch, cIdx) => (
+                      <div key={cIdx} className="flex items-start gap-2.5 text-xs">
+                        <span
+                          className={`mt-0.5 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full shrink-0 ${
+                            ch.tag === "new"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : ch.tag === "perf"
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                          }`}
+                        >
+                          {ch.tag === "new" ? "Új" : ch.tag === "perf" ? "Gyorsítás" : "Javítás"}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-800 dark:text-slate-100">
+                            {ch.title}
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed mt-0.5">
+                            {ch.detail}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
