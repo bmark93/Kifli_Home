@@ -4103,7 +4103,7 @@ export default function App() {
                       onChange={(e) => {
                         const p = e.target.value;
                         setByokProvider(p);
-                        if (p === "gemini") setByokModel("gemini-2.5-flash");
+                        if (p === "gemini") setByokModel("gemini-3.8-flash");
                         else if (p === "openai") setByokModel("gpt-4.1-mini");
                         else if (p === "anthropic") setByokModel("claude-haiku-4-5-20251001");
                         else setByokModel("qwen2.5:14b");
@@ -4123,15 +4123,15 @@ export default function App() {
                       type="text"
                       value={byokModel}
                       onChange={(e) => setByokModel(e.target.value)}
-                      placeholder="pl. gemini-2.5-flash, gpt-4.1-mini vagy claude-haiku-4-5-20251001"
+                      placeholder="pl. gemini-3.8-flash, gemini-4-hydrogen vagy gemini-3.5-flash-lite"
                       className="w-full bg-slate-100 dark:bg-[#121510] text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-xs border border-slate-200 dark:border-white/10"
                     />
                     <div className="flex flex-wrap gap-1 mt-1.5">
                       {(byokProvider === "gemini"
                         ? [
-                            { id: "gemini-2.5-flash", label: "2.5 Flash (ajánlott)" },
-                            { id: "gemini-3-flash-preview", label: "3 Flash" },
-                            { id: "gemini-3.1-flash-lite", label: "3.1 Lite (legolcsóbb)" },
+                            { id: "gemini-3.5-flash-lite", label: "3.5 Flash-Lite ($0.30)" },
+                            { id: "gemini-3.8-flash", label: "3.8 Flash (ajánlott)" },
+                            { id: "gemini-4-hydrogen", label: "4 Hydrogen ($1.50)" },
                           ]
                         : byokProvider === "openai"
                         ? [

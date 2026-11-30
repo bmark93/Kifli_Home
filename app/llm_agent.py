@@ -666,7 +666,7 @@ class ChefShoppingAgent:
         assert client is not None
         candidates = [c["model"]]
         if provider == "gemini":
-            for fallback_m in ("gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite"):
+            for fallback_m in ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.1-flash-lite"):
                 if fallback_m not in candidates:
                     candidates.append(fallback_m)
 
