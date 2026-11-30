@@ -953,3 +953,140 @@ def test_anthropic_claude_api_byok_and_message_conversion(tmp_path: Path) -> Non
         assert app.state.agent._create_client(resolved) is None
 
 
+def test_smart_weekly_aggregation_bread_multiday_soup_and_unit_merge(tmp_path: Path) -> None:
+    db = Database(tmp_path / "smart_agg.db")
+    # 4 fős háztartás, days_per_meal=1 (szándékosan szigorú edge case!)
+    db.update_planner_settings({"household_size": 2, "plan_days": 7, "days_per_meal": 1})
+
+    # 1) Szendvics recept, ahol a felhasználó 500 g kenyeret + 1 db vajat írt be
+    szendvics = db.create_or_update_recipe(
+        title="Reggeli szendvics",
+        categories=["reggeli"],
+        servings=2,
+        ingredients=[
+            {"name": "kovászos kenyér", "quantity": 500, "unit": "g"},
+            {"name": "vaj", "quantity": 1, "unit": "db"},
+        ],
+    )
+    # 2) Frankfurti leves (4 adagos fazék)
+    leves = db.create_or_update_recipe(
+        title="Frankfurti leves",
+        categories=["ebed"],
+        servings=4,
+        ingredients=[
+            {"name": "kelkáposzta", "quantity": 500, "unit": "g"},
+            {"name": "virsli", "quantity": 400, "unit": "g"},
+        ],
+    )
+
+    # Mind a 7 napra szendvics reggeli!
+    for dk in ("hetfo", "kedd", "szerda", "csutortok", "pentek", "szombat", "vasarnap"):
+        db.update_weekly_meal_slot(dk, "reggeli", szendvics["title"], recipe_id=szendvics["id"])
+
+    # 2 egymást követő napra Frankfurti leves (Hétfő + Kedd), days_per_meal=1 mellett is!
+    db.update_weekly_meal_slot("hetfo", "ebed", leves["title"], recipe_id=leves["id"])
+    db.update_weekly_meal_slot("kedd", "ebed", leves["title"], recipe_id=leves["id"])
+
+    # Adhoc mértékegység-összevonás teszt: 500 g + 0.5 kg krumpli -> 1.0 kg; 400 ml + 0.6 l almalé -> 1.0 l
+    db.add_adhoc_item_to_week("újkrumpli", 500, "g")
+    db.add_adhoc_item_to_week("újkrumpli", 0.5, "kg")
+    db.add_adhoc_item_to_week("almalé", 400, "ml")
+    db.add_adhoc_item_to_week("almalé", 0.6, "l")
+
+    agg = db.aggregate_shopping_list()
+    by_name = {i["name"].lower(): i for i in agg["recipe_and_adhoc_items"]}
+
+    # Kenyér: 7 * 500g = 3.5 kg HELYETT reális 1.4 kg (2 fő * 7 nap * 100g)
+    assert by_name["kovászos kenyér"]["unit"] == "kg"
+    assert by_name["kovászos kenyér"]["quantity"] == 1.4
+
+    # Vaj: 7 db HELYETT max 2 db
+    assert by_name["vaj"]["quantity"] == 2.0
+
+    # Frankfurti leves: 2 egymást követő nap = 1 főzés (500 g kelkáposzta, NEM 1000 g / 8 adag!)
+    assert by_name["kelkáposzta"]["quantity"] == 500.0
+    assert by_name["kelkáposzta"]["unit"] == "g"
+    assert by_name["virsli"]["quantity"] == 400.0
+
+    # Mértékegység összevonás
+    assert by_name["újkrumpli"]["quantity"] == 1.0
+    assert by_name["újkrumpli"]["unit"] == "kg"
+    assert by_name["almalé"]["quantity"] == 1.0
+    assert by_name["almalé"]["unit"] == "l"
+
+    # 4 fős háztartásnál is 2 nap Frankfurti leves (4 adagos fazék) = 1 főzés, ne 8 adag!
+    db.update_planner_settings({"household_size": 4, "days_per_meal": 2})
+    agg4 = db.aggregate_shopping_list()
+    by_name4 = {i["name"].lower(): i for i in agg4["recipe_and_adhoc_items"]}
+    assert by_name4["kelkáposzta"]["quantity"] == 500.0
+
+
+def test_fast_hybrid_cart_builder_full_coverage_and_anti_loop(tmp_path: Path) -> None:
+    import asyncio
+    import json
+
+    settings = _make_settings(tmp_path)
+    app = create_app(custom_settings=settings, enable_background=False)
+    db: Database = app.state.db
+    agent = app.state.agent
+
+    # 1 recept 2 hozzávalóval + 1 általános háztartási tétel
+    rec = db.create_or_update_recipe(
+        title="Gyors Csirkés Tészta",
+        categories=["ebed"],
+        servings=2,
+        ingredients=[
+            {"name": "csirkemell", "quantity": 500, "unit": "g"},
+            {"name": "penne tészta", "quantity": 500, "unit": "g"},
+        ],
+    )
+    db.update_weekly_meal_slot("hetfo", "ebed", rec["title"], recipe_id=rec["id"])
+    gi = db.add_general_item("papírzsebkendő", 2, "csomag", brand_hint="Zewa")
+
+    added_calls: list[dict] = []
+
+    class FakeKifli:
+        async def get_status(self) -> dict:
+            return {"authenticated": True}
+
+        async def call_tool_untruncated(self, name: str, args: dict) -> str:
+            if name == "batch_search_products":
+                results = []
+                for idx, q in enumerate(args.get("queries") or []):
+                    kw = q["keyword"]
+                    results.append(
+                        {
+                            "products": [
+                                {
+                                    "productId": 1000 + idx,
+                                    "productName": f"Kifli {kw}",
+                                    "brand": "Kitchin",
+                                    "textualAmount": "500 g",
+                                    "price": 999,
+                                    "inStock": True,
+                                }
+                            ]
+                        }
+                    )
+                return json.dumps({"results": results})
+            if name == "add_items_to_cart":
+                added_calls.append(args)
+                return json.dumps({"ok": True})
+            return "{}"
+
+    # Direkt hibás/hiányzó API kulccsal futtatjuk, hogy a Python fallback is 100%-os lefedettséget biztosítson!
+    res = asyncio.run(agent.build_kifli_cart_fast(user_id=1, kifli_client=FakeKifli()))
+    assert res["total_items"] == 3
+    assert res["added_count"] == 3
+    assert res["missing_items"] == []
+    assert len(added_calls) == 1
+    assert len(added_calls[0]["items"]) == 3
+
+    # Anti-loop ellenőrzés: a papírzsebkendő IN_CART státuszba került!
+    items_after = db.list_general_items(include_ordered=False)
+    zsepi_after = next(i for i in items_after if i["id"] == gi["id"])
+    assert zsepi_after["status"] == "IN_CART"
+
+
+
+

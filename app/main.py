@@ -108,6 +108,10 @@ class TinderDaysUpdateInput(BaseModel):
     target_days: list[str]
 
 
+class GenerateMenuInput(BaseModel):
+    mode: str = "reset_all"  # "reset_all" | "fill_empty"
+
+
 class HouseholdJoinInput(BaseModel):
     join_code: str
 
@@ -950,21 +954,44 @@ def create_app(
 
     @app.post("/api/weekly-plan/generate")
     async def trigger_weekly_plan_generation(
+        payload: GenerateMenuInput | None = None,
         user: dict[str, Any] = Depends(get_current_user),
     ) -> dict[str, Any]:
         uid = _ws_id(user)
         is_demo = bool(user.get("is_demo"))
+        mode = payload.mode if payload else "reset_all"
         try:
             proposal_text = await agent.generate_monday_weekly_proposal(
                 user_id=uid,
                 kifli_client=None if is_demo else get_kifli_for_user(uid),
                 is_demo=is_demo,
+                mode=mode,
             )
             return {
                 "proposal": proposal_text,
                 "plan": db.get_weekly_plan(user_id=uid),
                 "aggregated_shopping": db.aggregate_shopping_list(user_id=uid),
             }
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/weekly-plan/build-cart")
+    async def build_kifli_cart_fast_api(
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        uid = _ws_id(user)
+        if user.get("is_demo"):
+            return {
+                "added_count": 0,
+                "total_items": 0,
+                "missing_items": [],
+                "summary": "Demo módban a szimulált Kifli kosár használható.",
+            }
+        try:
+            return await agent.build_kifli_cart_fast(
+                user_id=uid,
+                kifli_client=get_kifli_for_user(uid),
+            )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

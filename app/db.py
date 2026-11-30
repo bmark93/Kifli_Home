@@ -1697,6 +1697,51 @@ class Database:
         merged: dict[tuple[str, str], dict[str, Any]] = {}
         staples_needed: set[str] = set()
 
+        # Egész csomagban/üvegben megadott kenhető/ízesítő tételek, amelyek több reggelire/napra elegek
+        multi_day_pack_keywords = (
+            "vaj",
+            "margarin",
+            "sajtkr",
+            "vajkr",
+            "majkr",
+            "májkr",
+            "lekvar",
+            "lekvár",
+            "mez",
+            "méz",
+            "mogyorovaj",
+            "mogyoróvaj",
+            "ketchup",
+            "mustar",
+            "mustár",
+            "majonez",
+            "majonéz",
+            "humusz",
+            "hummusz",
+            "pesto",
+            "nutella",
+        )
+        bread_keywords = ("kenyer", "kenyér", "toast", "kalacs", "kalács")
+        pack_units = {"db", "csomag", "cs", "doboz", "uveg", "tubus", "flakon", "pohar"}
+
+        def _canonical_qty_unit(qty: float, unit: str) -> tuple[float, str, str]:
+            """Átváltható egységek (g/dkg/kg, ml/dl/l) közös kulcsra hozása."""
+            u_clean = (unit or "db").strip()
+            uk = normalize_key(u_clean)
+            if uk == "kg":
+                return round(float(qty) * 1000.0, 2), "g", "kg"
+            if uk == "dkg":
+                return round(float(qty) * 10.0, 2), "g", "g"
+            if uk == "g":
+                return round(float(qty), 2), "g", "g"
+            if uk == "l":
+                return round(float(qty) * 1000.0, 2), "ml", "l"
+            if uk == "dl":
+                return round(float(qty) * 100.0, 2), "ml", "ml"
+            if uk == "ml":
+                return round(float(qty), 2), "ml", "ml"
+            return round(float(qty), 2), uk or "db", u_clean or "db"
+
         def _accumulate(
             name: str,
             qty: float,
@@ -1706,12 +1751,12 @@ class Database:
             origin: str = "",
         ) -> None:
             nkey = normalize_key(name)
-            ukey = normalize_key(unit or "db")
             if is_staple or nkey in staples_keys:
                 staples_needed.add(name.strip())
                 return
+            c_qty, c_unit_key, display_unit = _canonical_qty_unit(qty, unit)
             diet_tags = detect_diet_requirements(name, active_allergens)
-            bucket_key = (nkey, ukey)
+            bucket_key = (nkey, c_unit_key)
             if bucket_key not in merged:
                 pref = prefs_by_key.get(nkey)
                 pref_ok = pref is not None
@@ -1722,8 +1767,11 @@ class Database:
                 search_hint = f"{' '.join(diet_tags)} {name.strip()}".strip() if diet_tags else name.strip()
                 merged[bucket_key] = {
                     "name": name.strip(),
-                    "quantity": float(qty),
-                    "unit": unit.strip() or "db",
+                    "quantity": float(c_qty),
+                    "unit": c_unit_key,
+                    "_prefer_unit": display_unit,
+                    "_occurrences": 1,
+                    "_per_entry_qtys": [float(c_qty)],
                     "brand_hint": brand_hint.strip(),
                     "diet_tags": diet_tags,
                     "search_hint": search_hint,
@@ -1738,7 +1786,11 @@ class Database:
                     "used_in": [origin] if origin else [],
                 }
             else:
-                merged[bucket_key]["quantity"] = round(merged[bucket_key]["quantity"] + float(qty), 2)
+                merged[bucket_key]["quantity"] = round(merged[bucket_key]["quantity"] + float(c_qty), 2)
+                merged[bucket_key]["_occurrences"] += 1
+                merged[bucket_key]["_per_entry_qtys"].append(float(c_qty))
+                if display_unit in ("kg", "l"):
+                    merged[bucket_key]["_prefer_unit"] = display_unit
                 if brand_hint and not merged[bucket_key]["brand_hint"]:
                     merged[bucket_key]["brand_hint"] = brand_hint.strip()
                 if origin and origin not in merged[bucket_key]["used_in"]:
@@ -1750,7 +1802,8 @@ class Database:
             days_per_meal = max(1, min(4, int(planner_prefs.get("days_per_meal", 2) or 2)))
             active_days = DAYS_HU[:plan_days_count]
 
-            # Batch-cooking követés: (title_key, start_day_idx, remaining_covered_days)
+            # Batch-cooking követés: egymást követő napokon azonos ebéd/vacsora = 1 főzési blokk!
+            # (title_key, last_day_idx, remaining_covered_days)
             batch_state: dict[str, tuple[str, int, int]] = {}
             for day_idx, (day_code, day_label) in enumerate(active_days):
                 day_slots = plan["days"].get(day_code, {})
@@ -1764,15 +1817,52 @@ class Database:
                     rec_obj = recipes_by_id.get(rid) if rid else None
                     servings = max(1, int(rec_obj["servings"])) if rec_obj else household_size
 
-                    # Ha a recept adagszáma legalább 2x a háztartás mérete és days_per_meal > 1
-                    covered_days = min(days_per_meal, max(1, servings // household_size))
-                    if meal_code in ("ebed", "vacsora") and days_per_meal > 1 and covered_days > 1:
+                    # Ha ebéd vagy vacsora ismétlődik egymást követő napokon:
+                    # - 4+ adagos mentett receptnél (tipikusan 1 fazék leves/főzelék/ragu) vagy
+                    #   ha a recept adagszáma legalább 2x a háztartás mérete, vagy custom_ingredients-nél:
+                    #   1 főzés lefedi az egymást követő napokat (min. 2 nap, max days_per_meal vagy servings//household_size),
+                    #   így 2 napos frankfurti levesből SOHA nem rendel 8 adagot!
+                    if meal_code in ("ebed", "vacsora"):
                         prev = batch_state.get(meal_code)
                         if prev and prev[0] == title_key and prev[1] == day_idx - 1 and prev[2] > 0:
                             batch_state[meal_code] = (title_key, day_idx, prev[2] - 1)
                             continue
-                        batch_state[meal_code] = (title_key, day_idx, covered_days - 1)
-                        qty_scale = 1.0
+
+                        # Nézzük meg, a következő napo(ko)n is ugyanez az étel következik-e
+                        consecutive_days = 1
+                        for look_idx in range(day_idx + 1, len(active_days)):
+                            nxt_slot = plan["days"].get(active_days[look_idx][0], {}).get(meal_code)
+                            if not nxt_slot:
+                                break
+                            nxt_rid = nxt_slot.get("recipe_id")
+                            nxt_key = str(nxt_rid) if nxt_rid else normalize_key(nxt_slot.get("title", ""))
+                            if nxt_key == title_key:
+                                consecutive_days += 1
+                            else:
+                                break
+
+                        if consecutive_days > 1 and (
+                            rec_obj is None
+                            or servings >= 4
+                            or servings >= household_size * 2
+                        ):
+                            max_batch_span = max(2, days_per_meal, servings // household_size)
+                            cover = min(consecutive_days, max_batch_span)
+                            batch_state[meal_code] = (title_key, day_idx, cover - 1)
+                            # Egy teljes főzés (1.0x) ha a recept már eleve elég nagy (>= 4 adag vagy >= household_size * cover),
+                            # egyébként arányosan a szükséges adagszámra skálázva.
+                            if rec_obj and servings < household_size:
+                                qty_scale = round(household_size / servings, 2)
+                            else:
+                                qty_scale = 1.0
+                        else:
+                            batch_state.pop(meal_code, None)
+                            # Egy főtt étel (ebéd/vacsora) 1 napra se feleződjön le: min. 1.0x főzés,
+                            # csak akkor skálázunk felfelé, ha a háztartás nagyobb a recept adagszámánál.
+                            if rec_obj and household_size > servings:
+                                qty_scale = round(household_size / servings, 2)
+                            else:
+                                qty_scale = 1.0
                     else:
                         batch_state.pop(meal_code, None)
                         qty_scale = round(household_size / servings, 2) if rec_obj else 1.0
@@ -1809,6 +1899,59 @@ class Database:
                     adhoc.get("brand_hint", ""),
                     "Chatben kért extra",
                 )
+
+            # Heti józan ész / csomag-optimalizálás:
+            # 1) Ha egy szendvics/reggeli receptben egész vekni kenyér (pl. 0.5-1 db vagy >=400 g/alkalom)
+            #    szerepel több napon át, ne szorozza fel 7 veknire (3.5-7 kg kenyérre)!
+            # 2) Ha egész csomag/doboz kenhető (vaj, sajtkrém, lekvár...) szerepel több napon át,
+            #    ne rendeljen 7 doboz vajat egy hétre!
+            import math
+
+            for entry in merged.values():
+                nkey = normalize_key(entry["name"])
+                occ = int(entry.pop("_occurrences", 1))
+                per_qtys: list[float] = entry.pop("_per_entry_qtys", [entry["quantity"]])
+                prefer_unit = entry.pop("_prefer_unit", entry["unit"])
+
+                if occ >= 2:
+                    avg_entry_qty = sum(per_qtys) / len(per_qtys)
+                    is_bread = any(bk in nkey for bk in bread_keywords)
+                    is_pack_spread = any(pk in nkey for pk in multi_day_pack_keywords)
+
+                    if is_bread:
+                        if entry["unit"] == "g" and avg_entry_qty >= 350.0:
+                            # Reális heti fogyasztás: ~100 g / fő / alkalom (de min. 1 vekni = 500 g)
+                            realistic_g = max(500.0, round(occ * household_size * 100.0, 0))
+                            if entry["quantity"] > realistic_g:
+                                entry["quantity"] = realistic_g
+                                entry["note"] = f"Heti összevonás ({occ} étkezésre optimalizálva, nem {occ}× vekni)"
+                        elif entry["unit"] in ("db", "csomag") and avg_entry_qty >= 0.45:
+                            # 1 vekni kenyér (~500-750g) 2 főnek kb. 3 étkezésre elég
+                            servings_per_loaf = max(1, round(6 / max(1, household_size)))
+                            realistic_loaves = float(max(1, math.ceil(occ / servings_per_loaf)))
+                            if entry["quantity"] > realistic_loaves:
+                                entry["quantity"] = realistic_loaves
+                                entry["note"] = f"Heti összevonás ({occ} étkezésre {int(realistic_loaves)} vekni)"
+                    elif is_pack_spread and entry["unit"] in pack_units and avg_entry_qty >= 0.5:
+                        realistic_packs = float(max(1, math.ceil(occ / 4)))
+                        if entry["quantity"] > realistic_packs:
+                            entry["quantity"] = realistic_packs
+                            entry["note"] = f"Heti összevonás ({occ} étkezésre {int(realistic_packs)} csomag elég)"
+
+                # Szép mértékegység-visszaalakítás (g -> kg, ml -> l ha >= 1000 vagy eredetileg kg/l volt)
+                if entry["unit"] == "g" and (prefer_unit == "kg" or entry["quantity"] >= 1000.0):
+                    entry["quantity"] = round(entry["quantity"] / 1000.0, 2)
+                    entry["unit"] = "kg"
+                elif entry["unit"] == "ml" and (prefer_unit == "l" or entry["quantity"] >= 1000.0):
+                    entry["quantity"] = round(entry["quantity"] / 1000.0, 2)
+                    entry["unit"] = "l"
+                elif prefer_unit and entry["unit"] not in ("g", "ml", "kg", "l"):
+                    entry["unit"] = prefer_unit
+        else:
+            for entry in merged.values():
+                entry.pop("_occurrences", None)
+                entry.pop("_per_entry_qtys", None)
+                entry.pop("_prefer_unit", None)
 
         pending_general = [
             item

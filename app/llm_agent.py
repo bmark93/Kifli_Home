@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from types import SimpleNamespace
@@ -42,10 +43,11 @@ FŐ SZABÁLYOK ÉS MŰKÖDÉS:
      3) Használd a `kifli__batch_search_products` (egyszerre max 4 keresőkifejezés hívásonként; adj ki TÖBB párhuzamos `batch_search_products` hívást EGYETLEN körben, hogy a teljes bevásárlólista minden tételét azonnal megkeresd!) és a `kifli__add_items_to_cart` (EGYETLEN összefogott `items` tömbbel!) eszközöket!
         - Mindig nézd meg a lista tételének `search_hint` és `diet_tags` mezőjét! Ha `diet_tags` tartalmazza a `"laktózmentes"` vagy `"gluténmentes"` jelzőt, KÖTELEZŐEN a `search_hint` alapján (pl. `"laktózmentes tej"`, `"laktózmentes tejföl"`) keress, SOHA ne hagyd ki a tételt, és SOHA ne tegyél be sima (nem mentes) tejterméket/tésztát!
         - Ha van `preferred_kifli_product` vagy `brand_hint`, elsősorban azt keresd. Csak valós, MCP által visszaadott `productId`-ra hagyatkozz!
-     4) KRITIKUS KISZERELÉS / DARABSZÁM SZABÁLY: A `kifli__add_items_to_cart` `quantity` mezője CSOMAG / DARAB számot vár, NEM grammot! Például:
+     4) KRITIKUS KISZERELÉS / DARABSZÁM ÉS JÓZAN ÉSZ SZABÁLY: A `kifli__add_items_to_cart` `quantity` mezője CSOMAG / DARAB számot vár, NEM grammot! Például:
         - Ha a listán `480 g zabpehely` szerepel, és a Kifli termék `500 g`-os csomag, akkor `quantity: 1` (1 csomag!), SOHA NE `480`!
         - Ha `30 db tojás` kell, és `10 db`-os dobozt találsz, akkor `quantity: 3` (3 doboz), SOHA NE `30`!
         - Ha `1.6 l tej` kell, és `1 l`-es dobozt találsz, akkor `quantity: 2` (felfelé kerekítve egész csomagra)!
+        - **HETI ÖSSZEFÜGGÉS / JÓZAN ÉSZ ELLENŐRZÉS:** Mindig nézd meg a háztartás méretét és a `used_in` listát! Egy 7 napos szendvicses reggelihez 2 főnek **1–2 vekni kenyér (1–1.5 kg)** és **1–2 doboz vaj/sajtkrém** bőven elég a hétre — SOHA ne rendelj napi 1 vekni kenyeret (5–7 kg-ot) vagy 7 doboz vajat! Ha ugyanaz a főtt étel (pl. frankfurti leves) 2 egymást követő napon szerepel, az **1 főzés**, ne duplázd meg az alapanyagait!
      5) KRITIKUS ANTI-LOOP SZABÁLY: Miután betetted a tételeket a Kifli kosárba, azokra az Általános (`general_pending_items`) tételekre, amelyeket **SIKERESEN** betettél a kosárba, KÖTELEZŐEN hívd meg a `mark_general_items_placed_in_cart` eszközt! Amelyik tételt készlethiány vagy hiba miatt NEM sikerült kosárba tenni, arra NE hívd meg (hogy `PENDING` maradjon), és szólj róla a felhasználónak!
      6) SOHA ne adj le végleges/fizetős rendelést — csak a kosarat állítsd össze, írd meg tételesen mit és hány csomaggal tettél be (és a kosár végösszegét a `kifli__get_cart` alapján), hogy a felhasználó a Kifli.hu oldalon vagy appban ellenőrizhesse és megrendelhesse!
 """
@@ -1052,7 +1054,9 @@ class ChefShoppingAgent:
         user_id: int = 1,
         kifli_client: KifliMCPManager | None = None,
         is_demo: bool = False,
+        mode: str = "reset_all",
     ) -> str:
+        clean_mode = "fill_empty" if str(mode).strip().lower() == "fill_empty" else "reset_all"
         ps = self.db.get_planner_settings(user_id=user_id)
         if ps.get("ai_recommendations_enabled", True):
             rec_count = int(ps.get("ai_recommendation_count", 1) or 1)
@@ -1091,9 +1095,38 @@ class ChefShoppingAgent:
                 f"legyen **{daily_cal} kcal ±10%** (azaz **{round(daily_cal * 0.90)}–{round(daily_cal * 1.10)} kcal/nap**) között!"
             )
 
+        mode_instruction = ""
+        if clean_mode == "reset_all":
+            if not is_demo:
+                self.db.reset_weekly_plan(user_id=user_id)
+            mode_instruction = (
+                "TELJES ÚJRATERVEZÉS MÓD: A heti menüt előzetesen töröltük, tehát TISZTA LAPPAL tervezz meg "
+                "minden egyes aktív napot (reggeli, ebéd, vacsora) frissen!"
+            )
+        else:
+            existing_plan = self.db.get_weekly_plan(user_id=user_id) or {}
+            existing_days = existing_plan.get("days") or {}
+            kept_lines: list[str] = []
+            for d_code, d_label in DAYS_HU[:plan_days_cnt]:
+                d_slots = existing_days.get(d_code) or {}
+                for mc in ("reggeli", "ebed", "vacsora"):
+                    sl = d_slots.get(mc)
+                    if sl and sl.get("title"):
+                        rid_txt = f" (recipe_id={sl['recipe_id']})" if sl.get("recipe_id") else ""
+                        kept_lines.append(f"- {d_code}.{mc}: {sl['title']}{rid_txt}")
+            if kept_lines:
+                mode_instruction = (
+                    "CSAK AZ ÜRES HELYEK FELTÖLTÉSE MÓD: Az alábbi már kiválasztott ételeket KÖTELEZŐEN TARTSD MEG "
+                    "változatlanul a `save_full_weekly_plan` hívásban, és KIZÁRÓLAG a még üres napokat/étkezéseket töltsd ki:\n"
+                    + "\n".join(kept_lines)
+                )
+            else:
+                mode_instruction = "A heti menü jelenleg üres, töltsd ki az összes aktív napot!"
+
         prompt = (
             f"Készíts nekünk egy friss menütervezetet **{household_size} főre**, pontosan **{plan_days_cnt} napra** ({active_day_labels}: reggeli, ebéd, vacsora), "
-            f"úgy hogy 1 főtt étel **{days_per_meal} napig** legyen!{cal_rule} "
+            f"úgy hogy 1 főtt étel **{days_per_meal} napig** legyen!{cal_rule}\n"
+            f"{mode_instruction}\n"
             f"1) Nézd meg az engedélyezett receptforrásokat: {src_text} (figyelve a `healthy_score` értékekre!) és az Általános/Háztartási listánkat (`get_current_weekly_plan`). "
             "2) Ha a Kifli MCP be van jelentkezve, KÖTELEZŐEN ellenőrizd a `kifli__batch_search_products` eszközzel a kiszemelt receptek fő/szezonális alapanyagait (pl. kelkáposzta, friss hal, speciális zöldség): ha egy fő hozzávaló NINCS készleten a Kiflin, NE ajánld fel azt az ételt erre a hétre! "
             f"3) Állítsd össze a heti menüt kiegyensúlyozott `healthy_score` elosztással (heti átlag >= {ps.get('min_healthy_score', 3.4)}) {reco_instruction}, és mentsd el a `save_full_weekly_plan` eszközzel! "
@@ -1106,6 +1139,272 @@ class ChefShoppingAgent:
             kifli_client=kifli_client,
             is_demo=is_demo,
         )
+
+    async def build_kifli_cart_fast(
+        self,
+        user_id: int = 1,
+        kifli_client: KifliMCPManager | None = None,
+    ) -> dict[str, Any]:
+        """
+        Villámgyors, 100%-os lefedettségű hibrid Kifli.hu kosárépítő:
+        1) Python: lekéri a teljes összesített bevásárlólistát + általános PENDING tételeket (0 AI token)
+        2) Python + asyncio.gather: párhuzamosan megkeresi az ÖSSZES tételt a Kiflin 4-esével (~2 mp)
+        3) 1-körös AI JSON döntés: kiválasztja minden tételhez a legjobb terméket + pontos csomagszámot
+           (Python fallbackkel, így egyetlen tétel sem maradhat ki!)
+        4) Python: EGYETLEN add_items_to_cart hívással beteszi mindet + frissíti az anti-loop IN_CART státuszt.
+        """
+        active_kifli = kifli_client or self.kifli
+        kifli_status = await active_kifli.get_status()
+        if not kifli_status.get("authenticated"):
+            raise RuntimeError(
+                "A Kifli.hu fiókod nincs összekapcsolva. Lépj be először a ⚙️ Beállítások fülön!"
+            )
+
+        agg = self.db.aggregate_shopping_list(user_id=user_id)
+        ps = self.db.get_planner_settings(user_id=user_id)
+
+        # Összes megvásárolandó tétel egy listában
+        work_items: list[dict[str, Any]] = []
+        for it in agg.get("recipe_and_adhoc_items", []):
+            work_items.append(
+                {
+                    "kind": "recipe",
+                    "name": it["name"],
+                    "quantity": it["quantity"],
+                    "unit": it["unit"],
+                    "search_hint": it.get("search_hint") or it["name"],
+                    "brand_hint": it.get("brand_hint") or "",
+                    "diet_tags": it.get("diet_tags") or [],
+                    "preferred": it.get("preferred_kifli_product"),
+                    "used_in": it.get("used_in") or [],
+                }
+            )
+        for g in agg.get("general_pending_items", []):
+            hint = f"{g.get('brand_hint', '')} {g['name']}".strip() if g.get("brand_hint") else g["name"]
+            work_items.append(
+                {
+                    "kind": "general",
+                    "general_item_id": int(g["general_item_id"]),
+                    "name": g["name"],
+                    "quantity": g["quantity"],
+                    "unit": g["unit"],
+                    "search_hint": hint,
+                    "brand_hint": g.get("brand_hint") or "",
+                    "diet_tags": [],
+                    "preferred": g.get("preferred_kifli_product"),
+                    "used_in": ["Háztartási lista"],
+                }
+            )
+
+        if not work_items:
+            msg = "A heti menüd és a háztartási listád is üres, így nincs mit a Kifli kosárba tenni."
+            self.db.add_chat_message("assistant", msg, source="web", user_id=user_id)
+            return {"added_count": 0, "missing_items": [], "summary": msg}
+
+        # 2) Párhuzamos Kifli MCP keresés (max 4 query / hívás, egyszerre futnak!)
+        def _build_query_kw(wi: dict[str, Any]) -> str:
+            if wi.get("preferred") and wi["preferred"].get("name"):
+                return str(wi["preferred"]["name"])[:60]
+            base = str(wi.get("search_hint") or wi["name"]).strip()
+            brand = str(wi.get("brand_hint") or "").strip()
+            if brand and brand.lower() not in base.lower():
+                return f"{brand} {base}"[:60]
+            return base[:60]
+
+        indexed = list(enumerate(work_items))
+        chunks = [indexed[i : i + 4] for i in range(0, len(indexed), 4)]
+
+        async def _search_chunk(chunk: list[tuple[int, dict[str, Any]]]) -> list[tuple[int, list[dict[str, Any]]]]:
+            queries = [{"keyword": _build_query_kw(wi)} for _, wi in chunk]
+            try:
+                raw = await active_kifli.call_tool_untruncated(
+                    "batch_search_products",
+                    {
+                        "queries": queries,
+                        "context": "Search Kifli.hu products for weekly shopping list",
+                    },
+                )
+                data = json.loads(raw)
+                results = data.get("results") or []
+                out: list[tuple[int, list[dict[str, Any]]]] = []
+                for pos, (orig_idx, _wi) in enumerate(chunk):
+                    res = results[pos] if pos < len(results) else {}
+                    prods = res.get("products") or []
+                    in_stock = [p for p in prods if p.get("inStock", True)][:5]
+                    compact = [
+                        {
+                            "id": int(p.get("productId") or p.get("id") or 0),
+                            "name": str(p.get("productName") or p.get("name") or ""),
+                            "brand": str(p.get("brand") or ""),
+                            "amount": str(p.get("textualAmount") or p.get("unit") or ""),
+                            "price_ft": p.get("price") or p.get("fullPrice") or 0,
+                        }
+                        for p in in_stock
+                        if int(p.get("productId") or p.get("id") or 0) > 0
+                    ]
+                    out.append((orig_idx, compact))
+                return out
+            except Exception as exc:
+                log.warning("Fast cart batch_search hiba: %s", exc)
+                return [(orig_idx, []) for orig_idx, _ in chunk]
+
+        chunk_results = await asyncio.gather(*(_search_chunk(ch) for ch in chunks))
+        candidates_by_idx: dict[int, list[dict[str, Any]]] = {}
+        for batch in chunk_results:
+            for orig_idx, prods in batch:
+                candidates_by_idx[orig_idx] = prods
+
+        # 3) 1-körös AI JSON döntés (nincs 24-lépéses tool loop -> ~2-3 mp!)
+        ai_items_payload: list[dict[str, Any]] = []
+        for idx, wi in enumerate(work_items):
+            cands = candidates_by_idx.get(idx) or []
+            if wi.get("preferred") and wi["preferred"].get("id"):
+                pref_id = int(wi["preferred"]["id"])
+                if not any(c["id"] == pref_id for c in cands):
+                    cands = [
+                        {
+                            "id": pref_id,
+                            "name": f"⭐ KEDVENC: {wi['preferred']['name']}",
+                            "brand": "",
+                            "amount": "",
+                            "price_ft": 0,
+                        }
+                    ] + cands
+            candidates_by_idx[idx] = cands
+            if cands:
+                ai_items_payload.append(
+                    {
+                        "idx": idx,
+                        "needed": f"{wi['quantity']} {wi['unit']} {wi['name']}",
+                        "diet_tags": wi["diet_tags"],
+                        "brand_hint": wi["brand_hint"],
+                        "candidates": cands,
+                    }
+                )
+
+        picks_by_idx: dict[int, tuple[int, int, str]] = {}
+        if ai_items_payload:
+            try:
+                llm_cfg = self.check_and_consume_ai_quota(user_id=user_id)
+                client = self._create_client(llm_cfg)
+                pref_notes = [
+                    f"Háztartás: {ps.get('household_size', 2)} fő.",
+                    f"Sajátmárka (Miil, Moddia, Yutto, Kitchin, Dacello, Ubomi) előnyben: {'IGEN' if ps.get('prefer_private_label', True) else 'NEM'}.",
+                    f"Allergének: {', '.join(ps.get('allergens') or []) or 'nincs'}.",
+                    f"Heti büdzsé: {ps.get('weekly_budget_ft', 0)} Ft (0=nincs limit).",
+                ]
+                sys_prompt = (
+                    "Te egy pontos Kifli.hu bevásárló-asszisztens vagy. "
+                    "MINDEN egyes megadott `idx` tételhez válaszd ki a legjobb raktáron lévő terméket a `candidates` listából "
+                    "és számold ki a pontos CSOMAG/DARAB számot (`quantity`, egész szám >= 1)!\n"
+                    "SZABÁLYOK:\n"
+                    "1. `quantity` MINDIG csomag/darabszám (pl. 500 g kell és 500 g-os a csomag -> quantity=1; 1.4 kg kenyér és 750 g-os vekni -> quantity=2; 12 db tojás és 10 db-os doboz -> quantity=2; SOHA nem gramm!).\n"
+                    "2. Ha `diet_tags` tartalmazza a `laktózmentes` vagy `gluténmentes` címkét, SZIGORÚAN csak mentes terméket válassz!\n"
+                    "3. Ha `⭐ KEDVENC` jelölt van (és nem ütközik allergénnel), azt válaszd!\n"
+                    "4. Ha `brand_hint` meg van adva, azt a márkát részesítsd előnyben.\n"
+                    "5. Válaszolj KIZÁRÓLAG érvényes JSON objektummal: "
+                    '{"picks": [{"idx": 0, "product_id": 12345, "quantity": 1}]}\n'
+                    "MINDEN `idx`-nek szerepelnie kell a `picks` tömbben!"
+                )
+                resp = await self._chat_completion(
+                    client=client,
+                    messages=[
+                        {"role": "system", "content": sys_prompt},
+                        {
+                            "role": "user",
+                            "content": "\n".join(pref_notes)
+                            + "\n\nTételek és Kifli jelöltek:\n"
+                            + json.dumps(ai_items_payload, ensure_ascii=False),
+                        },
+                    ],
+                    tools=None,
+                    temperature=0.1,
+                    llm_cfg=llm_cfg,
+                )
+                raw_txt = (resp.choices[0].message.content or "{}").strip()
+                if raw_txt.startswith("```"):
+                    raw_txt = raw_txt.strip("`").lstrip("json").strip()
+                parsed = json.loads(raw_txt)
+                for p in parsed.get("picks") or []:
+                    try:
+                        p_idx = int(p["idx"])
+                        p_pid = int(p["product_id"])
+                        p_qty = max(1, min(10, int(round(float(p.get("quantity", 1))))))
+                        cands = candidates_by_idx.get(p_idx) or []
+                        matched_c = next((c for c in cands if c["id"] == p_pid), None)
+                        if matched_c:
+                            picks_by_idx[p_idx] = (p_pid, p_qty, matched_c["name"])
+                    except Exception:
+                        continue
+            except Exception as exc:
+                log.warning("Fast cart AI kiválasztás hiba (Python fallback aktiválva): %s", exc)
+
+        # Garantált 100%-os lefedettség: ha az AI bármelyik tételt kihagyta, az 1. raktáron lévő jelölt megy be!
+        missing_items: list[str] = []
+        cart_add_merged: dict[int, int] = {}
+        added_descriptions: list[str] = []
+        general_placed: list[dict[str, Any]] = []
+
+        for idx, wi in enumerate(work_items):
+            cands = candidates_by_idx.get(idx) or []
+            if not cands:
+                missing_items.append(f"{wi['name']} ({wi['quantity']} {wi['unit']})")
+                continue
+            if idx in picks_by_idx:
+                pid, qty, pname = picks_by_idx[idx]
+            else:
+                pid = int(cands[0]["id"])
+                qty = 1
+                pname = str(cands[0]["name"])
+            cart_add_merged[pid] = cart_add_merged.get(pid, 0) + qty
+            added_descriptions.append(f"• **{pname}** × {qty} ({wi['name']} — {wi['quantity']} {wi['unit']})")
+            if wi["kind"] == "general":
+                general_placed.append(
+                    {
+                        "id": wi["general_item_id"],
+                        "kifli_product_id": str(pid),
+                        "kifli_product_name": pname,
+                    }
+                )
+
+        # 4) EGYETLEN add_items_to_cart hívás a Kifli.hu kosárba!
+        if cart_add_merged:
+            items_payload = [
+                {"productId": pid, "quantity": qty} for pid, qty in cart_add_merged.items()
+            ]
+            await active_kifli.call_tool_untruncated(
+                "add_items_to_cart",
+                {
+                    "items": items_payload,
+                    "context": "Add all weekly meal plan and household items to Kifli.hu cart",
+                },
+            )
+
+        if general_placed:
+            self.db.mark_general_items_in_cart(general_placed, user_id=user_id)
+
+        # Összefoglaló a chatbe
+        lines = [
+            f"🥐 **Elkészült a Kifli.hu kosarad ({len(added_descriptions)}/{len(work_items)} tétel bekerült)!**",
+            "",
+            *added_descriptions,
+        ]
+        if missing_items:
+            lines.append("")
+            lines.append("⚠️ **Nem volt készleten / nem találtam a Kiflin:** " + ", ".join(missing_items))
+        staples = agg.get("staples_assumed_at_home") or []
+        if staples:
+            lines.append("")
+            lines.append(f"🧂 *Kamrából kihagyva (ugye van otthon?):* {', '.join(staples)}")
+
+        summary_text = "\n".join(lines)
+        self.db.add_chat_message("assistant", summary_text, source="web", user_id=user_id)
+        return {
+            "added_count": len(added_descriptions),
+            "total_items": len(work_items),
+            "missing_items": missing_items,
+            "summary": summary_text,
+        }
 
     async def optimize_cart_with_private_label(
         self, user_id: int = 1, kifli_client: KifliMCPManager | None = None
